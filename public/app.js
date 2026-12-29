@@ -307,7 +307,7 @@ function render() {
   $('#jump').classList.toggle('active', jump)
   $('#grid').classList.toggle('active', grid)
   if (document.activeElement !== $('#title')) $('#title').value = doc.title
-  document.title = doc.title + ' · OpenProcess'
+  document.title = doc.title + ' · OpenProcesson'
 }
 function bounds(graph = doc) {
   return graphBounds(graph, 60)
@@ -928,7 +928,7 @@ async function keepComponent() {
 board.ondragover = (e) => e.preventDefault()
 board.ondrop = (e) => {
   e.preventDefault()
-  const type = e.dataTransfer.getData('application/x-openprocess')
+  const type = e.dataTransfer.getData('application/x-openprocesson')
   if (type !== 'image') add(type, point(e))
 }
 for (const id of ['select', 'hand', 'link']) $('#' + id).onclick = () => setMode(id)
@@ -1601,7 +1601,7 @@ $('#home').onclick = async () => {
   if (!dirty && !saving) location.href = '/diagrams' + (parentFolder ? '?folder=' + parentFolder : '')
 }
 async function replace(next) {
-  if (!valid(next)) return hint(t('Invalid file. Select an OpenProcess JSON file.'))
+  if (!valid(next)) return hint(t('Invalid file. Select an OpenProcesson JSON file.'))
   if (!(await flush())) return
   try {
     const res = await fetch('/api/files', {
@@ -1634,7 +1634,7 @@ $('#file').onchange = async (e) => {
     if (!valid(data)) throw Error()
     replace(data)
   } catch {
-    hint(t('Choose a valid OpenProcess JSON file up to 2 MB.'))
+    hint(t('Choose a valid OpenProcesson JSON file up to 2 MB.'))
   }
 }
 function download(blob, name) {

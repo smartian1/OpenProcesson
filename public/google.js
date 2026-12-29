@@ -24,7 +24,7 @@ async function signIn({ credential }) {
       error.textContent = data?.message || t('Sign-in failed. Try again later.')
       return
     }
-    if ('BroadcastChannel' in window) new BroadcastChannel('openprocess-session').postMessage('login')
+    if ('BroadcastChannel' in window) new BroadcastChannel('openprocesson-session').postMessage('login')
     location.replace(destination())
   } catch {
     error.textContent = t('Connection failed. Check your network and try again.')

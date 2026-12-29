@@ -1,5 +1,5 @@
 import { t } from '/locale.js'
-const sessionChanges = 'BroadcastChannel' in window ? new BroadcastChannel('openprocess-session') : null
+const sessionChanges = 'BroadcastChannel' in window ? new BroadcastChannel('openprocesson-session') : null
 if (sessionChanges) {
   sessionChanges.onmessage = () => location.reload()
   window.addEventListener('admin-logout', () => sessionChanges.postMessage('logout'))

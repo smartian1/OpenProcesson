@@ -59,7 +59,7 @@ function Workspace() {
   const tab = location.pathname.split('/').pop() || 'files'
   const section = tabs[tab] ? tab : 'files'
   useEffect(() => {
-    document.title = tabs[section][0] + ' · OpenProcess'
+    document.title = tabs[section][0] + ' · OpenProcesson'
   }, [section])
   const trash = section === 'trash'
   const [personal, setPersonal] = useState(false)
@@ -142,7 +142,7 @@ function Workspace() {
       location.replace('/editor/legacy' + location.hash)
       return
     }
-    document.title = tabs[section][0] + ' · OpenProcess'
+    document.title = tabs[section][0] + ' · OpenProcesson'
   }, [])
   function open(f: any) {
     if (trash) return

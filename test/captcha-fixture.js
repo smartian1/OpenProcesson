@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { basename } from 'node:path'
 
 // In the isolated integration server, return the test challenge as text instead of SVG paths.
-if (!basename(process.env.OPENPROCESS_DATA).startsWith('openprocess-test-')) throw Error('Expected a temporary test database')
+if (!basename(process.env.OPENPROCESSON_DATA).startsWith('openprocesson-test-')) throw Error('Expected a temporary test database')
 const require = createRequire(import.meta.url)
 require('svg-captcha')
 require.cache[require.resolve('svg-captcha')].exports = (text) => text

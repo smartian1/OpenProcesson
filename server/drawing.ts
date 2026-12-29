@@ -13,7 +13,7 @@ export function currentGuide() {
 export function customPrompt(value = '') {
   // Earlier versions persisted the form's flowchart placeholder on any settings save.
   if (typeof value !== 'string') return ''
-  const text = value.trim()
+  const text = value.trim().replace(/\bOpenProcess\b/, 'OpenProcesson')
   return text === '根据用户需求生成中文流程图。' || text === drawingGuide || text === zh['Drawing guide'] ? '' : value
 }
 

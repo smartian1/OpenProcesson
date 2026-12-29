@@ -23,7 +23,7 @@ export function authenticate(req: FastifyRequest, res: FastifyReply, issuer: str
     const error = req.headers.authorization ? ', error="invalid_token"' : ''
     res.header('WWW-Authenticate', `Bearer resource_metadata="${issuer}${metadataPath}", scope="${scope}"${error}`)
   }
-  check(connection, t('Start OpenProcess authorization from your client.'), 401)
+  check(connection, t('Start OpenProcesson authorization from your client.'), 401)
   return connection
 }
 
@@ -165,8 +165,10 @@ export function installOAuth(app: FastifyInstance, webOrigin: string) {
     const parsed = registration.safeParse(req.body)
     if (!parsed.success) return fail(res, 'invalid_client_metadata')
     const labels = device.safeParse({
-      hostname: req.body.hostname ?? req.headers['x-openprocess-hostname'] ?? req.headers['x-processoff-hostname'],
-      username: req.body.username ?? req.headers['x-openprocess-username'] ?? req.headers['x-processoff-username'],
+      hostname: req.body.hostname ?? req.headers['x-openprocesson-hostname'] ??
+        req.headers['x-openprocess-hostname'] ?? req.headers['x-processoff-hostname'],
+      username: req.body.username ?? req.headers['x-openprocesson-username'] ??
+        req.headers['x-openprocess-username'] ?? req.headers['x-processoff-username'],
     })
     if (!labels.success) return fail(res, 'invalid_client_metadata')
     const { client_name, redirect_uris } = parsed.data

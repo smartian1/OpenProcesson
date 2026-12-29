@@ -16,9 +16,9 @@ type Connection = {
 const pageSize = 5
 const endpoint = location.origin + '/mcp'
 const prompt = [
-  t('Add OpenProcess MCP to this agent over Streamable HTTP at ') + endpoint + t('.'),
+  t('Add OpenProcesson MCP to this agent over Streamable HTTP at ') + endpoint + t('.'),
   t('Register a separate client for this host and OS user. Supply the hostname and username of the process running the agent. Leave unavailable fields blank.'),
-  t('For Codex, set X-OpenProcess-Hostname and X-OpenProcess-Username in this server’s http_headers before registration. Let me enter any non-ASCII values on the authorization page.'),
+  t('For Codex, set X-OpenProcesson-Hostname and X-OpenProcesson-Username in this server’s http_headers before registration. Let me enter any non-ASCII values on the authorization page.'),
   t('For mcporter, POST JSON to ') + location.origin + t('/oauth/register with client_name, redirect_uris (["http://127.0.0.1/callback"]), hostname and username. Set oauthClientId to the returned client_id and auth to oauth.'),
   t('Start OAuth so I can approve access in my browser. Keep tokens in the client’s private credential store.'),
   t('Call list_folders to verify the connection and check that create_diagram, edit_diagram, get_diagram and find_diagrams are available.'),

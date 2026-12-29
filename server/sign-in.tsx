@@ -10,7 +10,7 @@ function Brand() {
   return (
     <div className="brand">
       <span><Workflow size={25} strokeWidth={2.35} aria-hidden /></span>
-      OpenProcess
+      OpenProcesson
     </div>
   )
 }
@@ -112,7 +112,7 @@ function Page({ title, admin, script, scriptNonce, children }: {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{title + ' · OpenProcess'}</title>
+        <title>{title + ' · OpenProcesson'}</title>
         <link rel="icon" href="data:," />
         <link rel="stylesheet" href="/auth/sign-in.css" />
         <script type="module" nonce={scriptNonce} src="/auth/language.js" />

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { googleCredential, googleEnv } from './google.js'
 import { grant } from './oauth.js'
@@ -15,8 +15,26 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { sequence } from '../public/graph.js'
 import { tcpSequence } from './tcp-sequence-fixture.js'
 
+test('Reuse the previous database in place and reject ambiguous upgrades', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'openprocesson-test-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const db = new DatabaseSync(join(dir, 'openprocess.db'))
+  db.exec('CREATE TABLE previous_installation (id INTEGER)')
+  db.close()
+  const open = () => spawnSync(process.execPath, [
+    '--import', 'tsx', '--input-type=module', '-e',
+    "import { db } from './server/store.ts'; db.exec('SELECT * FROM previous_installation'); db.close()",
+  ], { encoding: 'utf8', env: { ...process.env, OPENPROCESSON_DATA: '', OPENPROCESS_DATA: dir } })
+  const upgrade = open()
+  assert.equal(upgrade.status, 0, upgrade.stderr)
+  writeFileSync(join(dir, 'openprocesson.db'), '')
+  const conflict = open()
+  assert.notEqual(conflict.status, 0)
+  assert.match(conflict.stderr, /Found multiple databases/)
+})
+
 test('Workspace migration, isolation, history, trash, administration and AI calls', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'openprocess-test-'))
+  const dir = mkdtempSync(join(tmpdir(), 'openprocesson-test-'))
   const graph = sequence('申请→审批')
   const key = randomUUID()
   let modelEdit
@@ -59,7 +77,7 @@ test('Workspace migration, isolation, history, trash, administration and AI call
     env: {
       ...process.env, ...googleEnv,
       PORT: String(port),
-      OPENPROCESS_DATA: dir,
+      OPENPROCESSON_DATA: dir,
       MODEL_URL: '',
       MODEL_NAME: '',
       MODEL_KEY: '',
@@ -96,7 +114,7 @@ test('Workspace migration, isolation, history, trash, administration and AI call
       assert.equal(response.headers.get('content-language'), language)
       const html = await response.text()
       assert.ok(html.includes('lang="' + language + '"'))
-      assert.match(html, /OpenProcess/)
+      assert.match(html, / · OpenProcesson<\/title>/)
       assert.match(html, language === 'en' ? /Set admin password/ : /设置管理员密码/)
     }))
   })
@@ -121,7 +139,7 @@ test('Workspace migration, isolation, history, trash, administration and AI call
   }
   await call('files?q=审批', undefined, 401)
   await call('templates', undefined, 401)
-  const db = new DatabaseSync(join(dir, 'openprocess.db'))
+  const db = new DatabaseSync(join(dir, 'openprocesson.db'))
   async function login(name, jar = cookies, status = 200) {
     return call('google', await googleCredential(origin, jar, name), status, 'POST', jar)
   }
@@ -461,7 +479,7 @@ test('Workspace migration, isolation, history, trash, administration and AI call
       })
       return events(await response.text())
     }
-    const db = new DatabaseSync(join(dir, 'openprocess.db'), { readOnly: true })
+    const db = new DatabaseSync(join(dir, 'openprocesson.db'), { readOnly: true })
     const quota = () => db.prepare('SELECT count FROM generation_usage WHERE user=?').get(user).count
     const before = (await usageOf()).usage.all
     const count = quota()
@@ -687,7 +705,7 @@ test('Workspace migration, isolation, history, trash, administration and AI call
     assert.equal(list.at(-1).type, 'result')
     assert.equal(list.at(-1).doc.nodes[0].label, '申请单')
     assert.equal(list.at(-1).reply, '已精简')
-    const db = new DatabaseSync(join(dir, 'openprocess.db'), { readOnly: true })
+    const db = new DatabaseSync(join(dir, 'openprocesson.db'), { readOnly: true })
     assert.equal(db.prepare('SELECT tokens FROM events ORDER BY id DESC LIMIT 1').get().tokens, 42)
     db.close()
     assert.equal((await asAdmin('admin/state')).today.users, 1)
@@ -815,24 +833,24 @@ test('Workspace migration, isolation, history, trash, administration and AI call
     await call('batch', { action: 'restore', ids })
     for (const id of ids) assert.equal((await read(id)).parent, destination.id)
   })
-  await t.test('Prefer OpenProcess device headers and accept legacy registrations', async t => {
-    const response = await fetch(origin + '/oauth/register', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'X-OpenProcess-Hostname': 'new-host',
-        'X-ProcessOff-Hostname': 'old-host',
-        'X-ProcessOff-Username': 'existing-user',
-      },
-      body: JSON.stringify({ redirect_uris: ['http://127.0.0.1/callback'] }),
-    })
-    assert.equal(response.status, 201)
-    const { client_id } = await response.json()
-    const db = new DatabaseSync(join(dir, 'openprocess.db'), { readOnly: true })
+  await t.test('Prefer OpenProcesson device headers and accept legacy registrations', async t => {
+    const db = new DatabaseSync(join(dir, 'openprocesson.db'), { readOnly: true })
     t.after(() => db.close())
-    const client = db.prepare('SELECT hostname, username FROM oauth_clients WHERE id=?').get(client_id)
-    assert.equal(client.hostname, 'new-host')
-    assert.equal(client.username, 'existing-user')
+    const headers = { 'content-type': 'application/json' }
+    for (const prefix of ['ProcessOff', 'OpenProcess', 'OpenProcesson']) {
+      headers[`X-${prefix}-Hostname`] = prefix + '-host'
+      headers[`X-${prefix}-Username`] = prefix + '-user'
+      const response = await fetch(origin + '/oauth/register', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ redirect_uris: ['http://127.0.0.1/callback'] }),
+      })
+      assert.equal(response.status, 201)
+      const { client_id } = await response.json()
+      const client = db.prepare('SELECT hostname, username FROM oauth_clients WHERE id=?').get(client_id)
+      assert.equal(client.hostname, prefix + '-host')
+      assert.equal(client.username, prefix + '-user')
+    }
   })
   await t.test('Authorize, refresh, draw, retry, download, isolate and revoke MCP access', async t => {
     const other = chineseCookies()
@@ -897,7 +915,7 @@ test('Workspace migration, isolation, history, trash, administration and AI call
       return client
     }
     const client = await connect(secret)
-    assert.equal(client.getServerVersion().name, 'openprocess')
+    assert.equal(client.getServerVersion().name, 'openprocesson')
     const otherClient = await connect(foreign)
     assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(),
       ['create_diagram', 'edit_diagram', 'find_diagrams', 'get_diagram', 'list_folders'])

@@ -34,12 +34,13 @@ body {
 .shell .logo {
   display: flex;
   align-items: center;
-  font: 700 23px Arial;
+  font: 700 21px Arial;
   letter-spacing: -0.9px;
-  padding: 28px 10px 26px;
+  padding: 28px 6px 26px;
   color: #17263d;
 }
 .logo svg {
+  flex: none;
   background: #087df1;
   color: white;
   padding: 5px;
@@ -528,13 +529,13 @@ body {
     padding: 0 12px;
   }
   .shell .logo {
-    font-size: 17px;
-    padding-inline: 3px;
+    font-size: 16px;
+    padding-inline: 0;
   }
   .shell .logo svg {
     width: 25px;
     height: 25px;
-    margin-right: 7px;
+    margin-right: 5px;
   }
   .shell:not(.admin, .template-shell) header {
     height: auto;

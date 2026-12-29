@@ -1,10 +1,10 @@
-# OpenProcess
+# OpenProcesson
 
-**OpenProcess is a self-hostable diagram editor for people and AI agents.** Import a Mermaid flowchart, drag its shapes into place, then ask an agent over MCP to add a missing branch to the same diagram.
+**OpenProcesson is a self-hostable diagram editor for people and AI agents.** Import a Mermaid flowchart, drag its shapes into place, then ask an agent over MCP to add a missing branch to the same diagram.
 
-[**Try OpenProcess**](https://processoff.tgtrader.cc/diagrams) · [Editable example](docs/checkout.json) · [Mermaid import](#import-a-mermaid-flowchart) · [Connect an agent](#connect-an-agent) · [Self-host](#run-locally)
+[**Try OpenProcesson**](https://processoff.tgtrader.cc/diagrams) · [Editable example](docs/checkout.json) · [Mermaid import](#import-a-mermaid-flowchart) · [Connect an agent](#connect-an-agent) · [Self-host](#run-locally)
 
-![Order checkout in OpenProcess. The payment decision branches into shipping and cancellation. Notify warehouse is selected for a targeted edit.](docs/screenshots/editor.png)
+![Order checkout in OpenProcesson. The payment decision branches into shipping and cancellation. Notify warehouse is selected for a targeted edit.](docs/screenshots/editor.png)
 
 ## Edit the diagram above
 
@@ -18,7 +18,7 @@ Manual edits, Mermaid import, templates, and exports work in your browser withou
 
 ## Import a Mermaid flowchart
 
-In the editor, choose **Insert → Mermaid diagram**, paste this flow, and select **OK**. OpenProcess creates a new file with five editable shapes and four connectors. Try dragging **Release stock** below the decision or double-clicking **No** to rename the branch.
+In the editor, choose **Insert → Mermaid diagram**, paste this flow, and select **OK**. OpenProcesson creates a new file with five editable shapes and four connectors. Try dragging **Release stock** below the decision or double-clicking **No** to rename the branch.
 
 ```text
 flowchart LR
@@ -52,7 +52,7 @@ Right-click the canvas to insert an image. Equations in annotations are plain te
 
 ## Connect an agent
 
-OpenProcess includes a Model Context Protocol (MCP) server. A connected agent can find a diagram by name, read its latest version, and edit it in place. **The edit link stays the same.**
+OpenProcesson includes a Model Context Protocol (MCP) server. A connected agent can find a diagram by name, read its latest version, and edit it in place. **The edit link stays the same.**
 
 In the workspace, choose **Connect agent → Copy setup instructions**. Paste them into an MCP client that supports OAuth. Check the account, client, callback site, and permissions in your browser, then choose **Allow access**.
 
@@ -79,10 +79,10 @@ For manual setup, add the site's `/mcp` endpoint as a Streamable HTTP server. Th
 | `get_diagram` | Supply `id` to read the latest version, shapes, connectors, and PNG preview. |
 | `edit_diagram` | Supply the existing `id`, latest `version`, and either `changes` or `prompt`. If versions conflict, read and review the latest diagram before trying again. |
 
-- Direct `graph` and `changes` requests use no OpenProcess AI quota. A `prompt` calls the site's model and counts toward your quota.
+- Direct `graph` and `changes` requests use no OpenProcesson AI quota. A `prompt` calls the site's model and counts toward your quota.
 - Give each create or edit operation a unique `requestId`. Reuse the ID and parameters for network retries. After a failed generation that consumed quota, use a fresh ID to generate again. If only the preview failed, retry `get_diagram`.
 - Exchange the single-use authorization code and PKCE verifier for tokens. Call MCP with `Authorization: Bearer <access_token>`. Access tokens last up to one hour. Renew them with rotating refresh tokens and authorize again after 30 days. PNG downloads require a valid access token for the same account.
-- Register a separate client for each host and operating system user. The `POST /oauth/register` JSON body accepts `hostname` (up to 253 characters) and `username` (up to 128). Alternatively, pass ASCII values in `X-OpenProcess-Hostname` and `X-OpenProcess-Username`. You can fill in missing values on the authorization page. These fields identify connections and make them searchable.
+- Register a separate client for each host and operating system user. The `POST /oauth/register` JSON body accepts `hostname` (up to 253 characters) and `username` (up to 128). Alternatively, pass ASCII values in `X-OpenProcesson-Hostname` and `X-OpenProcesson-Username`. You can fill in missing values on the authorization page. These fields identify connections and make them searchable.
 
 Codex accepts these headers through `http_headers`. For mcporter, register with `redirect_uris: ["http://127.0.0.1/callback"]`, then set `oauthClientId` to the returned `client_id`.
 
@@ -133,7 +133,7 @@ npm start
 
 Open the [local workspace](http://localhost:4173). Your first Google sign-in creates an account. Open the [local admin console](http://localhost:4173/admin) to set an admin password and manage models, usage, and backups. Switching roles signs the previous role out of that browser.
 
-OpenProcess uses React, Ant Design, and SVG in the browser and Fastify, TypeScript, and Node's built-in SQLite on the server. Run `npm run check` for type checking and `npm test` for tests.
+OpenProcesson uses React, Ant Design, and SVG in the browser and Fastify, TypeScript, and Node's built-in SQLite on the server. Run `npm run check` for type checking and `npm test` for tests.
 
 <details>
 <summary>Configure the drawing assistant</summary>
@@ -150,8 +150,8 @@ Under **Models** in the admin console, enter the full URL of a Chat Completions 
 <summary>Self-hosting, sign-in, and account management</summary>
 
 - The server listens on `127.0.0.1:4173` by default. If you change `PORT`, update the Google client's authorized origin too.
-- For HTTPS, register the public origin with Google and set `OPENPROCESS_WEB_ORIGIN` to the same origin, such as `https://openprocess.example.com`. **Set this before upgrading** if your installation relied on the previous default hostname. The server accepts proxied HTTPS requests only for the configured origin.
-- Adapt the domain (including the escaped origin pattern), certificate paths, and upstream port in the [Nginx example](deploy/openprocess-https). Keep the language scripts, OAuth discovery, authorization, token, and MCP routes available. Install a Chinese font such as Noto Sans CJK SC on the server for PNG previews.
+- For HTTPS, register the public origin with Google and set `OPENPROCESSON_WEB_ORIGIN` to the same origin, such as `https://openprocesson.example.com`. **Set this before upgrading** if your installation relied on the previous default hostname. The server accepts proxied HTTPS requests only for the configured origin.
+- Adapt the domain (including the escaped origin pattern), certificate paths, and upstream port in the [Nginx example](deploy/openprocesson-https). Keep the language scripts, OAuth discovery, authorization, token, and MCP routes available. Install a Chinese font such as Noto Sans CJK SC on the server for PNG previews.
 - To set the first admin password over HTTPS, run `node --import tsx server/admin-code.ts` on the server with the same data directory as the service. The single-use code expires in 15 minutes.
 - Personal workspaces use the Google Identity Services popup. The server verifies the signature, issuer, audience, expiration, and one-time nonce. Google's `sub` identifies each account. Files, reusable shapes, and history belong to that account.
 - Administrators can search by name or full email address, review usage, and disable or enable accounts. Disabling an account immediately revokes sessions and agent connections while retaining files.
@@ -163,9 +163,9 @@ Under **Models** in the admin console, enter the full URL of a Chat Completions 
 
 - The editor saves after two idle seconds by default. Adjust the delay in **Drawing settings**. During continuous editing, it saves every 30 seconds. Press `Ctrl+S` or return to the workspace to save immediately. If versions conflict, export JSON to keep local changes, then refresh and compare.
 - Each diagram has its own edit link and revision number. The first visit fits it to the canvas. Later visits restore the zoom level. Zoom changes do not create content revisions.
-- The database defaults to `data/openprocess.db`. Set `OPENPROCESS_DATA` to choose a data directory. Each JSON-encoded diagram, including embedded images, can be up to 1.95 MB.
-- On upgrade, point the service and the admin helper at the existing data directory. OpenProcess opens an existing `processoff.db` in place, including its SQLite journal files. If both database names exist, startup stops so you can select a directory containing only the intended database. Keep your service account, file permissions and model key when adapting the deployment examples.
-- Existing `PROCESSOFF_DATA` and `PROCESSOFF_WEB_ORIGIN` settings and `X-ProcessOff-*` registration headers still work. The OpenProcess names take precedence. Keep the same public origin to reuse your agent authorizations.
+- The database defaults to `data/openprocesson.db`. Set `OPENPROCESSON_DATA` to choose a data directory. Each JSON-encoded diagram, including embedded images, can be up to 1.95 MB.
+- On upgrade, point the service and the admin helper at the existing data directory. OpenProcesson opens an existing `openprocess.db` or `processoff.db` in place, including its SQLite journal files. If the directory contains several recognized databases, startup stops so you can select the intended one. Keep your service account, file permissions and model key when adapting the deployment examples.
+- The `OPENPROCESSON_` settings and `X-OpenProcesson-*` registration headers take precedence. Older installations can still use the `OPENPROCESS_` or `PROCESSOFF_` prefixes for `DATA` and `WEB_ORIGIN`, and the `X-OpenProcess-*` or `X-ProcessOff-*` headers. Keep the same public origin to reuse your agent authorizations.
 - The admin console can create, verify, and restore library backups containing diagrams, folders, templates, reusable shapes, history, and drawing settings. A restore first backs up the current library. Store model credentials and the admin password separately.
 - The initial migration backs up and imports the legacy `document.json`. It archives old accounts and related records, preserves file ownership, and invalidates old passwords and personal keys. New Google accounts start with an empty workspace. Unassigned diagrams stay hidden from personal accounts.
 
@@ -173,4 +173,4 @@ Under **Models** in the admin console, enter the full URL of a Chat Completions 
 
 ## License
 
-The [MIT License](LICENSE) covers the original OpenProcess code and the examples created for this repository, including the starter templates and [checkout diagram](docs/checkout.json). Third-party dependencies retain their own licenses. The hosted service may contain additional templates and user content outside this repository.
+The [MIT License](LICENSE) covers the original OpenProcesson code and the examples created for this repository, including the starter templates and [checkout diagram](docs/checkout.json). Third-party dependencies retain their own licenses. The hosted service may contain additional templates and user content outside this repository.

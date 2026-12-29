@@ -4,7 +4,7 @@ import { SignJWT } from 'jose'
 
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 export const googleEnv = {
-  GOOGLE_CLIENT_ID: 'openprocess-test.apps.googleusercontent.com',
+  GOOGLE_CLIENT_ID: 'openprocesson-test.apps.googleusercontent.com',
   TEST_GOOGLE_JWK: JSON.stringify({ ...publicKey.export({ format: 'jwk' }), kid: 'test' }),
 }
 

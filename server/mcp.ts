@@ -282,7 +282,7 @@ async function tool(call: () => Promise<CallToolResult>) {
 }
 
 function diagramServer(principal: Principal, origin: string) {
-  const server = new McpServer({ name: 'openprocess', version: '1.1.0' }, {
+  const server = new McpServer({ name: 'openprocesson', version: '1.1.0' }, {
     instructions: 'Remember the ID returned by create_diagram. Use edit_diagram for follow-up changes to the same diagram. ' +
       'Use create_diagram only when the user explicitly requests another drawing. Retrieve missing IDs from /editor/<id> ' +
       'or search by name with find_diagrams. Ask the user to resolve ambiguous matches.',

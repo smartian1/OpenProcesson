@@ -12,7 +12,7 @@ import { googleCredential, googleEnv } from './google.js'
 import { sequence } from '../public/graph.js'
 
 test('Verify Google identities, isolate legacy accounts and enforce daily generation limits', { skip: process.platform === 'win32' }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'openprocess-test-'))
+  const dir = mkdtempSync(join(tmpdir(), 'openprocesson-test-'))
   const credentials = join(dir, 'credentials')
   mkdirSync(credentials)
   writeFileSync(join(credentials, 'model-key'), randomBytes(32))
@@ -36,7 +36,7 @@ test('Verify Google identities, isolate legacy accounts and enforce daily genera
   archived.close()
   const child = spawn(process.execPath, ['--import', 'tsx', '--import', './test/captcha-fixture.js',
     'server/index.ts'], {
-    env: { ...process.env, ...googleEnv, PORT: String(port), OPENPROCESS_DATA: dir, CREDENTIALS_DIRECTORY: credentials,
+    env: { ...process.env, ...googleEnv, PORT: String(port), OPENPROCESSON_DATA: dir, CREDENTIALS_DIRECTORY: credentials,
       MODEL_URL: 'http://127.0.0.1:' + mock.address().port + '/v1', MODEL_NAME: 'mock', MODEL_KEY: '' },
   })
   t.after(async () => {

@@ -28,7 +28,7 @@ export function Logo({ href = '/diagrams' }) {
   return (
     <a href={href} className="logo">
       <Workflow size={31} />
-      Open<span>Process</span>
+      Open<span>Processon</span>
     </a>
   )
 }

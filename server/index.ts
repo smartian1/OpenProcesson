@@ -34,7 +34,8 @@ import { templatePage } from './templates.js'
 import { customPrompt, currentGuide } from './drawing.js'
 
 const port = Number(process.env.PORT || 4173)
-const webOrigin = process.env.OPENPROCESS_WEB_ORIGIN || process.env.PROCESSOFF_WEB_ORIGIN || ''
+const webOrigin = process.env.OPENPROCESSON_WEB_ORIGIN || process.env.OPENPROCESS_WEB_ORIGIN ||
+  process.env.PROCESSOFF_WEB_ORIGIN || ''
 function drawingPreferences() {
   const settings = get('preferences', {})
   return { delay: 2000, daily: defaultDaily, ...settings, prompt: customPrompt(settings.prompt) }
@@ -435,4 +436,4 @@ setInterval(() => {
   }
 }, 60000).unref()
 await app.listen({ port, host: '127.0.0.1' })
-console.log('OpenProcess http://127.0.0.1:' + port)
+console.log('OpenProcesson http://127.0.0.1:' + port)

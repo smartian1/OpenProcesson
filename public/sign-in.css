@@ -348,12 +348,19 @@ input[type="text"] + .reveal svg:first-child { display: none; }
 
 @media (max-width: 680px) {
   .personal { display: flex; flex-direction: column; padding: 0; }
-  aside { height: clamp(144px, 27svh, 224px); border-radius: 0; }
-  aside .brand { left: 7%; top: 50%; transform: translateY(-50%); }
+  aside {
+    height: clamp(144px, 27svh, 224px);
+    border-radius: 0;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: 100%;
+    column-gap: 2%;
+    padding: 0 1% 0 7%;
+  }
+  aside .brand { position: static; }
   .brand { font-size: 22px; gap: 8px; }
   .brand span { width: 33px; height: 33px; border-radius: 10px; }
   .brand svg { width: 22px; }
-  .art { position: absolute; right: 1%; width: min(50%, 285px); margin: 0; }
+  .art { width: min(100%, 50vw, 285px); margin: 0; justify-self: end; }
   main { padding: clamp(38px, 7svh, 64px) 7%; }
   h1 { margin-bottom: 31px; font-size: 27px; }
   .admin section { padding: 30px 24px; }
@@ -361,7 +368,9 @@ input[type="text"] + .reveal svg:first-child { display: none; }
 
 @media (max-width: 360px), (max-width: 680px) and (max-height: 620px) {
   aside { height: 105px; }
-  .art { width: 42%; }
+  aside .brand { font-size: 20px; }
+  .art { display: none; }
+  .personal #language { top: 34px; }
   main { padding-block: 30px; }
   .admin main { gap: 22px; }
 }

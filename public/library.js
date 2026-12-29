@@ -111,7 +111,7 @@ export function initLibrary({ add, setDefaults, show, hint }) {
         btn.setAttribute('aria-label', btn.title)
         btn.innerHTML = thumbnail(type, style)
         btn.onclick = () => add(type)
-        btn.ondragstart = e => e.dataTransfer.setData('application/x-openprocess', type)
+        btn.ondragstart = e => e.dataTransfer.setData('application/x-openprocesson', type)
         grid.append(btn)
       }
       section.append(summary, grid)

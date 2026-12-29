@@ -55,7 +55,7 @@ export default function Admin() {
     }
   }
   useEffect(() => {
-    document.title = title + ' · OpenProcess'
+    document.title = title + ' · OpenProcesson'
     if (tab !== 'users') {
       refresh()
     }
@@ -331,7 +331,7 @@ export default function Admin() {
                     onClick={() =>
                       modal.confirm({
                         title: t('Restore the library from this backup?'),
-                        content: t('OpenProcess will back up the current library before replacing it.'),
+                        content: t('OpenProcesson will back up the current library before replacing it.'),
                         okText: t('Restore'),
                         cancelText: t('Cancel'),
                         onOk: () => perform('restore', { file }),

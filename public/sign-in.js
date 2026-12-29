@@ -76,7 +76,7 @@ form.addEventListener('submit', async event => {
       password: password.value, captchaId, captcha: captcha.value,
       initialize: Boolean(confirmPassword), setupCode: setupCode?.value.trim(),
     })
-    if ('BroadcastChannel' in window) new BroadcastChannel('openprocess-session').postMessage('login')
+    if ('BroadcastChannel' in window) new BroadcastChannel('openprocesson-session').postMessage('login')
     location.replace('/admin')
   } catch (reason) {
     showError(reason)

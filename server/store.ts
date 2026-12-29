@@ -5,15 +5,15 @@ import { mkdirSync, existsSync, copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { valid } from '../public/graph.js'
 
-export const dir = process.env.OPENPROCESS_DATA || process.env.PROCESSOFF_DATA || 'data'
+export const dir = process.env.OPENPROCESSON_DATA || process.env.OPENPROCESS_DATA || process.env.PROCESSOFF_DATA || 'data'
 mkdirSync(dir, { recursive: true })
 // Reuse existing databases in place so SQLite also sees their WAL and journal files.
-const database = join(dir, 'openprocess.db')
-const legacyDatabase = join(dir, 'processoff.db')
-if (existsSync(database) && existsSync(legacyDatabase)) {
-  throw Error('Found both openprocess.db and processoff.db. Set OPENPROCESS_DATA to a directory with one database.')
+const databaseNames = ['openprocesson.db', 'openprocess.db', 'processoff.db']
+const existing = databaseNames.filter(name => existsSync(join(dir, name)))
+if (existing.length > 1) {
+  throw Error(`Found multiple databases (${existing.join(', ')}). Set OPENPROCESSON_DATA to a directory with one database.`)
 }
-export const db = new DatabaseSync(existsSync(legacyDatabase) ? legacyDatabase : database)
+export const db = new DatabaseSync(join(dir, existing[0] ?? databaseNames[0]))
 db.exec(`
  PRAGMA foreign_keys=ON;
  PRAGMA journal_mode=WAL;
