@@ -1,0 +1,37 @@
+{
+  "name": "openprocess",
+  "version": "0.3.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "vite build ui --outDir ../dist --emptyOutDir",
+    "start": "npm run build && tsx server/index.ts",
+    "check": "tsc",
+    "test": "node --import tsx --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.17"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@resvg/resvg-js": "^2.6.2",
+    "@streamparser/json": "^0.0.26",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "antd": "^5.29.3",
+    "eventsource-parser": "^3.1.1",
+    "fastify": "^5.12.10",
+    "ipaddr.js": "^2.5.0",
+    "jose": "^6.3.1",
+    "lucide-react": "^0.468.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "svg-captcha": "^1.4.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "title": "Agent 发布监控架构",
+  "rows": [
+    [
+      {
+        "id": "tag",
+        "role": "input",
+        "label": "候选版本",
+        "caption": "提交构建编号"
+      },
+      {
+        "id": "review",
+        "role": "primary",
+        "label": "发布助手",
+        "caption": "比对两个版本"
+      },
+      {
+        "id": "report",
+        "role": "output",
+        "label": "发布摘要",
+        "caption": "通知值班人"
+      }
+    ],
+    [
+      {
+        "id": "lab",
+        "role": "layer",
+        "label": "测试环境",
+        "items": [
+          {
+            "label": "回归测试",
+            "caption": "关键路径通过率"
+          },
+          {
+            "label": "页面性能",
+            "caption": "页面加载耗时"
+          }
+        ]
+      },
+      {
+        "id": "pilot",
+        "role": "layer",
+        "label": "试点环境",
+        "items": [
+          {
+            "label": "用户反馈",
+            "caption": "标注体验问题"
+          },
+          {
+            "label": "终端兼容",
+            "caption": "各端崩溃次数"
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "id": "gate",
+        "role": "guard",
+        "label": "发布条件",
+        "items": [
+          {
+            "label": "性能预算",
+            "caption": "限制响应耗时"
+          },
+          {
+            "label": "覆盖范围",
+            "caption": "覆盖核心终端"
+          },
+          {
+            "label": "审批记录",
+            "caption": "负责人已审阅"
+          }
+        ]
+      },
+      {
+        "id": "pause",
+        "role": "blocked",
+        "label": "暂缓上线",
+        "caption": "复核"
+      }
+    ],
+    [
+      {
+        "id": "rollout",
+        "role": "data",
+        "label": "分批上线",
+        "items": [
+          {
+            "label": "内部测试",
+            "caption": "员工账号"
+          },
+          {
+            "label": "早期体验",
+            "caption": "自愿参与"
+          },
+          {
+            "label": "区域开放",
+            "caption": "指定区域"
+          },
+          {
+            "label": "全面开放",
+            "caption": "全部用户"
+          }
+        ]
+      }
+    ]
+  ],
+  "frames": [
+    {
+      "label": "版本评估",
+      "rows": [
+        1,
+        2
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "tag",
+      "to": "review",
+      "role": "flow",
+      "label": ""
+    },
+    {
+      "from": "review",
+      "to": "report",
+      "role": "flow",
+      "label": ""
+    },
+    {
+      "from": "review",
+      "to": "lab",
+      "role": "flow",
+      "label": ""
+    },
+    {
+      "from": "review",
+      "to": "pilot",
+      "role": "flow",
+      "label": ""
+    },
+    {
+      "from": "lab",
+      "to": "pilot",
+      "role": "flow",
+      "label": "基线"
+    },
+    {
+      "from": "lab",
+      "to": "gate",
+      "role": "flow",
+      "label": ""
+    },
+    {
+      "from": "pilot",
+      "to": "gate",
+      "role": "flow",
+      "label": ""
+    },
+    {
+      "from": "gate",
+      "to": "rollout",
+      "role": "allow",
+      "label": "达标"
+    },
+    {
+      "from": "gate",
+      "to": "pause",
+      "role": "deny",
+      "label": "待修复"
+    }
+  ]
+}

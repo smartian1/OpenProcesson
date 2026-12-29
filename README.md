@@ -1,0 +1,176 @@
+# OpenProcess
+
+**OpenProcess is a self-hostable diagram editor for people and AI agents.** Import a Mermaid flowchart, drag its shapes into place, then ask an agent over MCP to add a missing branch to the same diagram.
+
+[**Try OpenProcess**](https://processoff.tgtrader.cc/diagrams) · [Editable example](docs/checkout.json) · [Mermaid import](#import-a-mermaid-flowchart) · [Connect an agent](#connect-an-agent) · [Self-host](#run-locally)
+
+![Order checkout in OpenProcess. The payment decision branches into shipping and cancellation. Notify warehouse is selected for a targeted edit.](docs/screenshots/editor.png)
+
+## Edit the diagram above
+
+What happens to reserved stock if a customer walks away at checkout? Follow the red branch to see where the stock goes back on sale. Then change the handoff on the green branch.
+
+1. Open [checkout.json](docs/checkout.json) and click **Download raw file** on GitHub. Sign in to the [workspace](https://processoff.tgtrader.cc/diagrams) with Google and choose **Import**.
+2. Double-click **Notify warehouse**, type `Send pick list`, and press `Enter`. To try the optional assistant, select that shape and ask it to give the step a blue border.
+3. Choose **Export**. Use **PNG** for a review, **SVG** for slides, or **Editable JSON** to give someone a copy they can open and change.
+
+Manual edits, Mermaid import, templates, and exports work in your browser without a model key. The interface defaults to English. Choose **中文** to switch to Simplified Chinese.
+
+## Import a Mermaid flowchart
+
+In the editor, choose **Insert → Mermaid diagram**, paste this flow, and select **OK**. OpenProcess creates a new file with five editable shapes and four connectors. Try dragging **Release stock** below the decision or double-clicking **No** to rename the branch.
+
+```text
+flowchart LR
+  A(Order placed) --> B[Reserve stock]
+  B --> C{Paid in time?}
+  C -->|Yes| D[Notify warehouse]
+  C -->|No| E[Release stock]
+```
+
+You can also import a `.mmd`, `.mermaid`, or `.txt` file from the workspace. The importer supports basic `graph` and `flowchart` syntax in the `TD`, `TB`, `BT`, `LR`, and `RL` directions, with parentheses, brackets, or braces for nodes and directed arrows with optional labels.
+
+<details>
+<summary>Canvas controls and shortcuts</summary>
+
+| Action | How to do it |
+| --- | --- |
+| Add a shape | Drag from the library or click a shape to place it in the center. **More shapes** manages categories. **Themes** sets the appearance of new shapes. |
+| Connect shapes | Drag from a blue port until the connector snaps to the target. You can also press `L`, then click the source and target. Drag to empty space to choose a new shape. Press `Esc` to cancel. |
+| Adjust a connector | Select it and drag an endpoint to reconnect. Right-click to change its route, arrows, or direction. Press `Shift+J` to toggle line jumps. |
+| Edit text | Double-click a shape or connector. Press `Enter` to apply or `Esc` to cancel. Use `Shift+Enter` for a new line inside a shape. |
+| Pan and zoom | Hold Space or both mouse buttons and drag to pan. Scroll to zoom. On a trackpad, pan with two fingers and pinch to zoom. |
+| Arrange shapes | Drag to select an area or use `Shift`-click to toggle individual shapes. Right-click to group, align, or distribute. **Auto layout** arranges shapes in layers based on connections. |
+| Reuse a selection | Press `Ctrl+D` to duplicate or `Delete` to remove. Copying and pasting on the canvas preserves internal connectors. Right-click and choose **Add to my shapes** to reuse a selection across diagrams. |
+| Undo and redo | Press `Ctrl+Z` to undo or `Ctrl+Y` to redo. |
+
+Right-click a shape to replace or lock it, change its stacking order, reuse styles, add notes and comments, or export the selection. **Copy shape link** takes a reader directly to that node. The canvas shows up to two lines per node. The JSON retains the full text.
+
+Right-click the canvas to insert an image. Equations in annotations are plain text. Use the **Style** panel to adjust the selection or canvas background.
+
+</details>
+
+## Connect an agent
+
+OpenProcess includes a Model Context Protocol (MCP) server. A connected agent can find a diagram by name, read its latest version, and edit it in place. **The edit link stays the same.**
+
+In the workspace, choose **Connect agent → Copy setup instructions**. Paste them into an MCP client that supports OAuth. Check the account, client, callback site, and permissions in your browser, then choose **Allow access**.
+
+Try this after importing the checkout example.
+
+> Find “Order checkout” in my workspace. Show me its PNG preview and edit link. Which path releases stock?
+
+Once you have checked the preview, ask for a specific change.
+
+> In that same diagram, insert “Send receipt” immediately after “Confirm order”. Keep the timeout path in place. Show me the updated preview.
+
+Save any open edits before the agent starts. Refresh the editor afterward to see the new version. You can restore a snapshot from **Version history** or revoke the connection under **Connect agent**.
+
+<details>
+<summary>MCP tools, revisions, and authorization</summary>
+
+For manual setup, add the site's `/mcp` endpoint as a Streamable HTTP server. The client needs dynamic client registration (DCR) and the authorization code flow with PKCE S256.
+
+| Tool | Usage |
+| --- | --- |
+| `list_folders` | List folders and their parents in the personal workspace. |
+| `create_diagram` | Supply `title` and either `graph` or `prompt`. Omit node coordinates for automatic layout. The default location is **My files / MCP**. Set `folderId: null` to save at the root. |
+| `find_diagrams` | Search by name to recover a diagram ID, even in a new conversation. |
+| `get_diagram` | Supply `id` to read the latest version, shapes, connectors, and PNG preview. |
+| `edit_diagram` | Supply the existing `id`, latest `version`, and either `changes` or `prompt`. If versions conflict, read and review the latest diagram before trying again. |
+
+- Direct `graph` and `changes` requests use no OpenProcess AI quota. A `prompt` calls the site's model and counts toward your quota.
+- Give each create or edit operation a unique `requestId`. Reuse the ID and parameters for network retries. After a failed generation that consumed quota, use a fresh ID to generate again. If only the preview failed, retry `get_diagram`.
+- Exchange the single-use authorization code and PKCE verifier for tokens. Call MCP with `Authorization: Bearer <access_token>`. Access tokens last up to one hour. Renew them with rotating refresh tokens and authorize again after 30 days. PNG downloads require a valid access token for the same account.
+- Register a separate client for each host and operating system user. The `POST /oauth/register` JSON body accepts `hostname` (up to 253 characters) and `username` (up to 128). Alternatively, pass ASCII values in `X-OpenProcess-Hostname` and `X-OpenProcess-Username`. You can fill in missing values on the authorization page. These fields identify connections and make them searchable.
+
+Codex accepts these headers through `http_headers`. For mcporter, register with `redirect_uris: ["http://127.0.0.1/callback"]`, then set `oauthClientId` to the returned `client_id`.
+
+</details>
+
+## Start from a template
+
+Open **New from template** and search for `System Architecture` or `系统架构图`. Select **Use template** and rename **Messaging service** to match your stack. To build your own layout, choose **New → Blank flowchart** and drag shapes from the library.
+
+This repository includes **18 original templates across 12 categories**, from swimlanes and sequence diagrams to mind maps and release plans. The hosted gallery may have a different selection.
+
+![Template gallery showing a storefront architecture, a checkout decision, a booking sequence, a launch mind map, and other editable examples](docs/screenshots/templates.png)
+
+<details>
+<summary>Language settings and a drawing assistant example</summary>
+
+Search built-in templates in English or Simplified Chinese. The language button is available on the sign-in page, workspace, editor, and admin console. Your browser remembers the choice for a year. Switching saves pending edits and reloads the editor. Existing diagrams keep their original text.
+
+With the assistant enabled, start a blank diagram and describe the handoffs.
+
+> Draw an expense reimbursement swimlane diagram with columns for the employee, department manager, and finance team. If the manager rejects a claim, the employee adds the missing documents and resubmits it. Finance pays approved claims.
+
+</details>
+
+## Manage and reuse diagrams
+
+Search for text inside a diagram even if you forget its file name. For example, search for `Reserve stock` and double-click the matching checkout diagram to jump to that step. Search also covers file names, connector labels, notes, and comments.
+
+- Organize projects in folders and add frequent diagrams to **Favorites**. Select several files to **move or copy them together**.
+- Right-click a file and select **Save as template**. Reuse it under **New from template → My templates**.
+- Open **Version history** from the file menu to restore a snapshot. Recover deleted files from **Trash**.
+
+![The personal workspace with project folders, diagram thumbnails, and two files selected for a bulk move or copy](docs/screenshots/workspace.png)
+
+## Run locally
+
+Use **Node.js 22.17 or later** and a **Google web application client ID** for personal sign-in. Manual drawing, templates, and Mermaid import work without an AI model.
+
+Create a web application client in Google Auth Platform and add `http://localhost:4173` to its authorized JavaScript origins. Then run the following commands with your client ID.
+
+```bash
+git clone https://github.com/smartian1/OpenProcesson.git
+cd OpenProcesson
+npm ci
+export GOOGLE_CLIENT_ID="your-client-id.apps.googleusercontent.com"
+npm start
+```
+
+Open the [local workspace](http://localhost:4173). Your first Google sign-in creates an account. Open the [local admin console](http://localhost:4173/admin) to set an admin password and manage models, usage, and backups. Switching roles signs the previous role out of that browser.
+
+OpenProcess uses React, Ant Design, and SVG in the browser and Fastify, TypeScript, and Node's built-in SQLite on the server. Run `npm run check` for type checking and `npm test` for tests.
+
+<details>
+<summary>Configure the drawing assistant</summary>
+
+Under **Models** in the admin console, enter the full URL of a Chat Completions compatible endpoint, its model ID, and an API key if needed. Select **Save draft**, **Test connection**, then **Set as default** after a successful test. You can also set `MODEL_URL` and `MODEL_NAME` before startup, plus `MODEL_KEY` for Bearer authentication.
+
+- Model endpoints can use public HTTPS or a local loopback address. For keys saved in the console, Windows uses DPAPI. On other systems, provide a 32-byte `model-key` file in the directory specified by `CREDENTIALS_DIRECTORY`. After changing a URL, bind the key to the new endpoint or clear it.
+- The assistant sends the request, the last three conversation turns, and editable shapes and connectors to the model. A shape selection limits edits to those shapes and their internal connectors. Connections across the selection boundary are protected. Select a single connector to edit it independently.
+- The default limit is 20 requests per user per day, resetting at midnight in Beijing. Requests sent to the model count even if they fail. Change the limit in **Drawing settings** or set it to `0` to disable generation.
+
+</details>
+
+<details>
+<summary>Self-hosting, sign-in, and account management</summary>
+
+- The server listens on `127.0.0.1:4173` by default. If you change `PORT`, update the Google client's authorized origin too.
+- For HTTPS, register the public origin with Google and set `OPENPROCESS_WEB_ORIGIN` to the same origin, such as `https://openprocess.example.com`. **Set this before upgrading** if your installation relied on the previous default hostname. The server accepts proxied HTTPS requests only for the configured origin.
+- Adapt the domain (including the escaped origin pattern), certificate paths, and upstream port in the [Nginx example](deploy/openprocess-https). Keep the language scripts, OAuth discovery, authorization, token, and MCP routes available. Install a Chinese font such as Noto Sans CJK SC on the server for PNG previews.
+- To set the first admin password over HTTPS, run `node --import tsx server/admin-code.ts` on the server with the same data directory as the service. The single-use code expires in 15 minutes.
+- Personal workspaces use the Google Identity Services popup. The server verifies the signature, issuer, audience, expiration, and one-time nonce. Google's `sub` identifies each account. Files, reusable shapes, and history belong to that account.
+- Administrators can search by name or full email address, review usage, and disable or enable accounts. Disabling an account immediately revokes sessions and agent connections while retaining files.
+
+</details>
+
+<details>
+<summary>Autosave, backups, and migration</summary>
+
+- The editor saves after two idle seconds by default. Adjust the delay in **Drawing settings**. During continuous editing, it saves every 30 seconds. Press `Ctrl+S` or return to the workspace to save immediately. If versions conflict, export JSON to keep local changes, then refresh and compare.
+- Each diagram has its own edit link and revision number. The first visit fits it to the canvas. Later visits restore the zoom level. Zoom changes do not create content revisions.
+- The database defaults to `data/openprocess.db`. Set `OPENPROCESS_DATA` to choose a data directory. Each JSON-encoded diagram, including embedded images, can be up to 1.95 MB.
+- On upgrade, point the service and the admin helper at the existing data directory. OpenProcess opens an existing `processoff.db` in place, including its SQLite journal files. If both database names exist, startup stops so you can select a directory containing only the intended database. Keep your service account, file permissions and model key when adapting the deployment examples.
+- Existing `PROCESSOFF_DATA` and `PROCESSOFF_WEB_ORIGIN` settings and `X-ProcessOff-*` registration headers still work. The OpenProcess names take precedence. Keep the same public origin to reuse your agent authorizations.
+- The admin console can create, verify, and restore library backups containing diagrams, folders, templates, reusable shapes, history, and drawing settings. A restore first backs up the current library. Store model credentials and the admin password separately.
+- The initial migration backs up and imports the legacy `document.json`. It archives old accounts and related records, preserves file ownership, and invalidates old passwords and personal keys. New Google accounts start with an empty workspace. Unassigned diagrams stay hidden from personal accounts.
+
+</details>
+
+## License
+
+The [MIT License](LICENSE) covers the original OpenProcess code and the examples created for this repository, including the starter templates and [checkout diagram](docs/checkout.json). Third-party dependencies retain their own licenses. The hosted service may contain additional templates and user content outside this repository.

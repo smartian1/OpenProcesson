@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+umask 077
+cd /opt/openprocess/current
+exec /usr/sbin/runuser -u openprocess -- /usr/bin/env OPENPROCESS_DATA=/var/lib/openprocess \
+    /opt/node22/bin/node --disable-warning=ExperimentalWarning --import tsx server/admin-code.ts

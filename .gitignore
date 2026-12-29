@@ -1,0 +1,12 @@
+data/
+.env*
+*.db
+*.db-*
+model-key
+*.pem
+*.key
+document.json
+snapshot-*.json
+legacy-*.json
+node_modules/
+dist/

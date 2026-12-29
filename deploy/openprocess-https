@@ -1,0 +1,94 @@
+# Preserve the application's same-origin checks across TLS termination.
+map "$request_method:$http_origin" $openprocess_origin {
+    default denied;
+    ~^(GET|HEAD):$ "";
+    ~^(GET|HEAD|POST|PUT):https://openprocess\.example\.com$ $http_origin;
+}
+
+# Explicitly expose the console routes. The application checks the admin session.
+map $uri $openprocess_web_route {
+    default 0;
+    / 1;
+    /login 1;
+    /api/captcha 1;
+    /api/google 1;
+    /api/logout 1;
+    ~^/api/connections(/revoke)?$ 1;
+    /.well-known/oauth-protected-resource/mcp 1;
+    /.well-known/oauth-authorization-server 1;
+    ~^/oauth/(register|authorize|token|revoke)$ 1;
+    ~^/mcp(/diagrams/[\w-]+\.png)?$ 1;
+    /admin 1;
+    ~^/admin/(login|overview|users|models|settings|backups)$ 1;
+    ~^/api/admin/users/(search|status)$ 1;
+    /api/session 1;
+    /api/admin/state 1;
+    /api/admin/action 1;
+    ~^/auth/(sign-in|workspace|google|language)\.(css|js)$ 1;
+    /templates 1;
+    ~^/diagrams(/[^/]+)?$ 1;
+    ~^/editor/[\w-]+$ 1;
+    ~^/assets/(index|admin)-[\w-]+\.(js|css)$ 1;
+    ~^/((app|graph|routing|library|shapes|locale|zh)\.js|style\.css)$ 1;
+    ~^/api/(files|batch|components|models|generate|templates)$ 1;
+    ~^/api/docs/[\w-]+(/(history|restore|edit|zoom))?$ 1;
+}
+
+limit_req_zone $binary_remote_addr zone=openprocess_web:1m rate=12r/s;
+map "$request_method:$uri" $openprocess_login_ip {
+    default "";
+    "POST:/oauth/register" "client:$binary_remote_addr";
+    "POST:/api/google" "personal:$binary_remote_addr";
+    "POST:/api/session" "admin:$binary_remote_addr";
+}
+limit_req_zone $openprocess_login_ip zone=openprocess_login:1m rate=6r/m;
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name openprocess.example.com;
+    server_tokens off;
+    ssl_certificate /etc/letsencrypt/live/openprocess.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/openprocess.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+    client_max_body_size 2100000;
+
+    if ($ssl_server_name != openprocess.example.com) { return 421; }
+    if ($openprocess_web_route = 0) { return 404; }
+
+    # Non-browser clients send a bearer token and may omit Origin. Forward any
+    # supplied Origin for application validation. Never forward web sessions.
+    location ~ ^/(mcp(/diagrams/[\w-]+\.png)?|oauth/(register|token|revoke))$ {
+        limit_req zone=openprocess_login burst=5 nodelay;
+        limit_req zone=openprocess_web burst=36 nodelay;
+        limit_req_status 429;
+        proxy_http_version 1.1;
+        proxy_set_header Host openprocess.example.com;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Cookie "";
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 135s;
+        proxy_pass http://127.0.0.1:4173;
+    }
+
+    location / {
+        if ($openprocess_origin = denied) { return 403; }
+        limit_req zone=openprocess_web burst=36 nodelay;
+        limit_req zone=openprocess_login burst=5 nodelay;
+        limit_req_status 429;
+
+        proxy_http_version 1.1;
+        proxy_set_header Host openprocess.example.com;
+        proxy_set_header Origin $openprocess_origin;
+        proxy_set_header Authorization "";
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 120s;
+        proxy_pass http://127.0.0.1:4173/;
+    }
+}

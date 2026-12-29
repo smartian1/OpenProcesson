@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{{OpenProcess · Diagram editor}}</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <button id="home" title="{{Back to workspace}}" aria-label="{{Back to workspace}}">‹</button>
+      <svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="#315ff4" />
+        <path d="M9 23V10H22V21H15" fill="none" stroke="white" stroke-width="2.3" />
+        <circle cx="9" cy="10" r="4" fill="white" />
+        <circle cx="22" cy="21" r="4" fill="#9df1fe" />
+      </svg>
+      <div>
+        <div class="row">
+          <input id="title" aria-label="{{File name}}" maxlength="100" /><button id="save" title="{{Save Ctrl+S}}">
+            {{Loading…}}
+          </button>
+        </div>
+        <div id="menus" class="row"></div>
+      </div>
+      <div class="space"></div>
+      <button id="language" aria-label="{{Language}}">{{中文}}</button>
+      <button id="new" class="optional">{{＋ New}}</button>
+      <button id="import" class="optional">{{Import}}</button
+      ><input type="file" id="file" accept=".json" hidden />
+      <button id="export" class="blue">{{Export　⌄}}</button>
+      <div id="exports" hidden>
+        <button data-format="json">{{Editable JSON}}</button>
+        <button data-format="svg">{{SVG vector}}</button>
+        <button data-format="png">{{PNG image}}</button>
+      </div>
+    </header>
+    <input type="file" id="picture" accept="image/png,image/jpeg,image/webp" hidden />
+    <nav>
+      <button id="undo" title="{{Undo Ctrl+Z}}" data-icon="undo"></button>
+      <button id="redo" title="{{Redo Ctrl+Y}}" data-icon="redo"></button><i></i>
+      <button id="select" class="active" title="{{Select V}}" data-icon="cursor"></button>
+      <button id="hand" title="{{Pan with H, Space, or both mouse buttons}}" data-icon="hand"></button>
+      <button id="link" title="{{Connect L, then click two shapes}}" data-icon="link">{{Connect}}</button>
+      <button id="text" title="{{Insert text}}" data-icon="text"></button><i></i>
+      <button id="img" data-icon="image" title="{{Insert image I}}"></button>
+      <select id="font" title="{{Font}}">
+        <option value="Microsoft YaHei">{{Microsoft YaHei}}</option>
+        <option value="SimSun">{{SimSun}}</option>
+        <option>Arial</option>
+        <option>monospace</option>
+      </select>
+      <select id="size" title="{{Font size}}"></select>
+      <button id="bold" title="{{Bold Ctrl+B}}"><b>B</b></button
+      ><button id="italic" title="{{Italic Ctrl+I}}"><em>I</em></button
+      ><button id="underline" title="{{Underline Ctrl+U}}"><u>U</u></button>
+      <label title="{{Text color}}">A<input id="ink" type="color" /></label><i></i>
+      <label title="{{Fill color}}" data-icon="bucket"><input id="color" type="color" /></label>
+      <label title="{{Border or line color}}" data-icon="pen"><input id="stroke" type="color" /></label>
+      <select id="weight" title="{{Line width}}"></select>
+      <button id="dash" title="{{Dashed}}" data-icon="dash"></button>
+      <select id="route" title="{{Connector type}}">
+        <option value="elbow">{{Elbow}}</option>
+        <option value="straight">{{Straight}}</option>
+        <option value="curve">{{Curve}}</option>
+        <option value="brace">{{Brace}}</option>
+      </select>
+      <button id="jump" data-icon="jump" title="{{Line jumps Shift+J}}"></button><i></i>
+      <button id="copy" title="{{Duplicate Ctrl+D}}" data-icon="copy"></button>
+      <button id="delete" title="{{Delete Del}}" data-icon="trash"></button>
+      <div class="space"></div>
+      <button id="layout" data-icon="layout">{{Auto layout}}</button>
+      <button id="styleToggle" data-icon="settings">{{Style}}</button>
+      <button id="right" class="active" data-icon="spark">{{Assistant}}</button>
+    </nav>
+    <main>
+      <div id="rail">
+        <button id="left" data-icon="panel" title="{{Shapes}}"></button
+        ><button id="components" data-icon="blocks" title="{{My shapes}}"></button
+        ><button id="magic" data-icon="spark" title="{{Assistant}}"></button>
+      </div>
+      <aside id="library">
+        <div class="row tabs">
+          <button id="catalog" class="current">{{Shapes}}</button>
+          <button id="themes">{{Themes}}</button>
+          <button id="mine">{{My shapes}}</button>
+        </div>
+        <div class="panelScroll">
+          <div id="catalogPanel">
+            <input type="search" id="search" placeholder="{{Search shapes}}" aria-label="{{Search shapes}}" />
+            <div id="shapes"></div>
+          </div>
+          <div id="themeList" hidden></div>
+          <div id="savedShapes" hidden></div>
+        </div>
+        <button id="more">{{More shapes}}</button>
+      </aside>
+      <section>
+        <svg id="board" tabindex="0" aria-label="{{Diagram canvas}}"></svg>
+        <textarea rows="1" id="inlineEdit" aria-label="{{Edit text}}" hidden></textarea>
+        <div id="hint" hidden></div>
+      </section>
+      <footer>
+        <button id="sheet" title="{{Show entire canvas}}" data-icon="layers">{{Canvas 1}}</button>
+        <div class="space"></div>
+        <span id="count"></span><i></i><button id="grid" data-icon="grid" title="{{Toggle grid}}"></button>
+        <div id="zoom">
+          <button id="minus" title="{{Zoom out}}">−</button><button id="scale" title="{{Reset zoom}}"></button
+          ><button id="plus" title="{{Zoom in}}">＋</button><i></i
+          ><button id="fit" title="{{Fit to canvas}}" data-icon="fit"></button>
+        </div>
+        <button id="full" data-icon="full" title="{{Full screen}}"></button>
+      </footer>
+      <aside id="assistant">
+        <div class="tabs row">
+          <button id="chatTab" class="current" data-icon="spark">{{Assistant}}</button>
+          <button id="stylesTab" data-icon="settings">{{Style}}</button>
+          <div class="space"></div><button id="close" title="{{Collapse}}">×</button>
+        </div>
+        <div id="chat">
+          <div class="scroll" id="messages" role="log">
+            <div id="welcome">
+              <span data-icon="spark"></span>
+              <h2>{{What would you like to change?}}</h2>
+              <p id="help">{{Describe a change, or select shapes to edit just those.}}</p>
+              <div id="suggestions"></div>
+            </div>
+          </div>
+          <form>
+            <div id="scope" aria-live="polite"></div>
+            <textarea maxlength="4000" aria-label="{{Drawing request}}" placeholder="{{Describe your changes…}}" required></textarea>
+            <div><small>{{Shift + Enter for a new line}}</small><button class="blue" id="generate">{{Send ↑}}</button></div>
+          </form>
+        </div>
+        <div id="styles" class="panelScroll" hidden>
+          <div id="styleScope"></div>
+          <div id="pageStyle">
+            <h3>{{Page style}}</h3>
+            <label>{{Canvas color}}<input id="background" type="color" /></label>
+            <label>{{Show grid}}<input id="showGrid" type="checkbox" /></label>
+            <label>{{Line jumps}}<input id="showJump" type="checkbox" /></label>
+          </div>
+          <fieldset id="itemStyle" hidden>
+            <div id="geometry">
+              <h3>{{Position and size}}</h3>
+              <div class="pair">
+                <label>X<input type="number" data-prop="x" min="-1000000" max="1000000" /></label>
+                <label>Y<input type="number" data-prop="y" min="-1000000" max="1000000" /></label>
+                <label>{{Width}}<input type="number" data-prop="boxWidth" min="2" max="10000" /></label>
+                <label>{{Height}}<input type="number" data-prop="boxHeight" min="2" max="10000" /></label>
+              </div>
+            </div>
+            <h3>{{Text}}</h3>
+            <div class="row">
+              <select data-prop="font" aria-label="{{Text font}}"></select>
+              <input type="color" data-prop="ink" aria-label="{{Font color}}" />
+            </div>
+            <div class="row">
+              <select data-prop="size" aria-label="{{Text size}}"></select>
+              <button data-prop="bold" title="{{Bold}}"><b>B</b></button>
+              <button data-prop="italic" title="{{Italic}}"><em>I</em></button>
+              <button data-prop="underline" title="{{Underline}}"><u>U</u></button>
+            </div>
+            <div class="row" id="textPosition">
+              <select data-prop="textAlign" aria-label="{{Horizontal alignment}}">
+                <option value="left">{{Align left}}</option><option value="center">{{Center horizontally}}</option><option value="right">{{Align right}}</option>
+              </select>
+              <select data-prop="verticalAlign" aria-label="{{Vertical alignment}}">
+                <option value="top">{{Align top}}</option><option value="middle">{{Center vertically}}</option><option value="bottom">{{Align bottom}}</option>
+              </select>
+            </div>
+            <div id="fills">
+              <h3>{{Fill}}</h3>
+              <label>{{Fill color}}<input type="color" data-prop="color" /></label>
+              <label>{{Opacity}}<input type="range" min="0" max="100" data-prop="fillOpacity" /><output></output></label>
+            </div>
+            <h3>{{Line}}</h3>
+            <div class="row">
+              <select data-prop="weight" aria-label="{{Line width}}"></select>
+              <button data-prop="dash" title="{{Toggle dashes}}">{{Dashed}}</button>
+              <input type="color" data-prop="stroke" aria-label="{{Line color}}" />
+            </div>
+            <div class="row" id="lineOptions">
+              <select data-prop="route" aria-label="{{Connector type}}"></select>
+              <select data-prop="arrow" aria-label="{{Arrow}}">
+                <option value="end">{{End arrow}}</option><option value="both">{{Both ends}}</option><option value="none">{{No arrow}}</option>
+              </select>
+            </div>
+          </fieldset>
+        </div>
+      </aside>
+    </main>
+    <div id="popup" role="menu" hidden></div>
+    <dialog>
+      <form method="dialog">
+        <h3 id="question"></h3>
+        <textarea id="edit"></textarea>
+        <div><button value="cancel">{{Cancel}}</button><button value="ok" class="blue">{{OK}}</button></div>
+      </form>
+    </dialog>
+    <dialog id="shapeManager" aria-labelledby="managerTitle">
+      <div class="row">
+        <h3 id="managerTitle">{{Manage shapes}}</h3>
+        <div class="space"></div><button id="dismissManager" title="{{Close}}">×</button>
+      </div>
+      <div class="managerBody">
+        <div id="categories"></div>
+        <div id="symbolPanel">
+          <h3 id="categoryName"></h3>
+          <div id="symbols"></div>
+        </div>
+      </div>
+      <div class="row">
+        <button id="resetShapes">{{Reset defaults}}</button><div class="space"></div>
+        <button id="cancelShapes">{{Cancel}}</button><button class="blue" id="confirmShapes">{{OK}}</button>
+      </div>
+    </dialog>
+    <script type="module" src="/auth/workspace.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+.shell .language,
+.shell .sign-out {
+  flex: none;
+  padding: 8px 14px;
+  font: inherit;
+  color: #435878;
+  background: white;
+  border: 1px solid #dce5f1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.shell .language:hover,
+.shell .sign-out:hover {
+  background: #eef5ff;
+  color: #1664d6;
+  border-color: #c8dfff;
+}
