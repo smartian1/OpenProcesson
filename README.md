@@ -2,7 +2,7 @@
 
 **OpenProcesson is a self-hostable diagram editor for people and AI agents.** Import a Mermaid flowchart, drag its shapes into place, then ask an agent over MCP to add a missing branch to the same diagram.
 
-[**Try OpenProcesson**](https://processoff.tgtrader.cc/diagrams) · [Editable example](docs/checkout.json) · [Mermaid import](#import-a-mermaid-flowchart) · [Connect an agent](#connect-an-agent) · [Self-host](#run-locally)
+[**Try OpenProcesson**](https://openprocesson.tgtrader.cc/diagrams) · [Editable example](docs/checkout.json) · [Mermaid import](#import-a-mermaid-flowchart) · [Connect an agent](#connect-an-agent) · [Self-host](#run-locally)
 
 ![Order checkout in OpenProcesson. The payment decision branches into shipping and cancellation. Notify warehouse is selected for a targeted edit.](docs/screenshots/editor.png)
 
@@ -10,7 +10,7 @@
 
 What happens to reserved stock if a customer walks away at checkout? Follow the red branch to see where the stock goes back on sale. Then change the handoff on the green branch.
 
-1. Open [checkout.json](docs/checkout.json) and click **Download raw file** on GitHub. Sign in to the [workspace](https://processoff.tgtrader.cc/diagrams) with Google and choose **Import**.
+1. Open [checkout.json](docs/checkout.json) and click **Download raw file** on GitHub. Sign in to the [workspace](https://openprocesson.tgtrader.cc/diagrams) with Google and choose **Import**.
 2. Double-click **Notify warehouse**, type `Send pick list`, and press `Enter`. To try the optional assistant, select that shape and ask it to give the step a blue border.
 3. Choose **Export**. Use **PNG** for a review, **SVG** for slides, or **Editable JSON** to give someone a copy they can open and change.
 
