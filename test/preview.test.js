@@ -33,6 +33,8 @@ test('Route audits around the intervening band and clear the frame title', () =>
   const [web, allow, audit] = routeGraph(doc)
   const heading = doc.nodes.find(n => n.label === frame)
   const middle = doc.nodes.find(n => n.label === 'retrieve')
+  const target = doc.nodes.find(n => n.label === 'audit')
+  assert.deepEqual(audit.q, { x: target.x, y: target.y - height(target) })
   const titleEnd = heading.x - width(heading) + heading.textPadding + textWidth(frame, 24, true)
   const frameTop = heading.y - height(heading)
   assert.ok(web.points.every(p => p.y < frameTop || p.x > titleEnd))
@@ -88,10 +90,29 @@ test('Compact role handoffs without losing the bridge between approval and resub
   }, 100)
   assert.ok(graphBounds(doc).h < 1300)
   const resubmit = doc.edges.findIndex(e => e.label === '重新提交')
-  const r = routeGraph(doc)[resubmit]
+  const routes = routeGraph(doc)
+  const r = routes[resubmit]
+  const header = doc.nodes.find(n => n.label === '测试')
+  const retest = routes[doc.edges.findIndex(e => e.label === '重测')]
+  assert.ok(Math.min(...retest.points.map(p => p.y)) - header.y - height(header) >= 32)
+  const metrics = routes[doc.edges.findIndex(e => e.label === '指标正常')]
+  assert.equal(metrics.points.length, 2)
+  assert.ok(metrics.label.y - metrics.p.y >= 32)
+  assert.ok(metrics.q.y - metrics.label.y - metrics.label.height >= 32)
   assert.ok(r.arcs && doc.edges[resubmit].dash)
   assert.ok(!routeGraph(doc, false)[resubmit].arcs)
   const svg = preview(doc)
   assert.ok(svg.includes('d="' + r.arcs + '" stroke="#C53A4C"'))
   assert.match(svg, /d="M0 0L10 5L0 10Z" fill="#C53A4C"/)
+})
+
+test('Keep long labelled swimlanes within the editor size limit', () => {
+  const nodes = Array.from({ length: 76 }, (_, i) => ({ id: 'n' + i, label: 'Step ' + i }))
+  const doc = buildSwimlane({
+    title: 'Review', direction: 'vertical', nodes,
+    lanes: [{ label: 'Operations', nodes: nodes.map(n => n.id) }],
+    edges: nodes.slice(1).map((n, i) => ({ from: nodes[i].id, to: n.id, label: 'Yes' })),
+  }, 100)
+  assert.ok(valid(doc))
+  assert.equal(doc.edges.length, nodes.length - 1)
 })

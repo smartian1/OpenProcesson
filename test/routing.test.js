@@ -48,6 +48,20 @@ test('Draw bridges for crossings and preserve parallel lines', () => {
   assert.equal(down.path, before)
 })
 
+test('Keep a caption clear of a nearby bridge even when line jumps are toggled', () => {
+  const doc = {
+    nodes: [
+      { ...a, id: 'left', x: -225 }, { ...a, id: 'right', x: 225 },
+      { ...a, id: 'top', x: 30, y: -100 }, { ...a, id: 'bottom', x: 30, y: 100 },
+    ],
+    edges: [{ from: 'left', to: 'right', label: '转发' }, { from: 'top', to: 'bottom' }],
+  }
+  const [across, down] = routeGraph(doc)
+  assert.ok(across.arcs)
+  assert.ok(Math.abs(across.center.x - down.p.x) >= across.label.width / 2 + 16)
+  assert.deepEqual(routeGraph(doc, false)[0].label, across.label)
+})
+
 function overlaps(a, b) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }
@@ -91,6 +105,7 @@ test('Keep 19 fan-out and fan-in captions clear of other labels, nodes and unrel
   assert.ok(routes.some(r => r.arcs))
   const boxes = nodes.map(n => ({ x: n.x - width(n), y: n.y - height(n), width: 2 * width(n), height: 2 * height(n) }))
   const tracks = []
+  const verticals = []
   for (const [i, r] of routes.entries()) {
     assert.ok(r.label && boxes.every(b => !overlaps(b, r.label)), edges[i].label)
     boxes.push(r.label)
@@ -98,11 +113,27 @@ test('Keep 19 fan-out and fan-in captions clear of other labels, nodes and unrel
       const b = r.points[j + 1]
       const segment = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) }
       assert.ok(routes.every(other => other === r || !overlaps(segment, other.label)), edges[i].label)
-      if (segment.height) continue
+      if (segment.height) {
+        verticals.push(segment)
+        continue
+      }
       assert.ok(tracks.every(t => t.y !== segment.y || t.x + t.width <= segment.x || segment.x + segment.width <= t.x))
-      tracks.push(segment)
+      tracks.push({ ...segment, label: r.label })
     }
   }
+  // Count geometric intersections independently of the SVG jump renderer.
+  // Nine pairs of subscriptions reverse their port order between these rows.
+  let crossings = 0
+  for (const track of tracks) {
+    for (const line of verticals) {
+      if (!overlaps(track, line)) continue
+      assert.ok(track.y < nodes[6].y, 'unnecessary crossing in the storage and notification row')
+      const label = track.label
+      assert.ok(line.x <= label.x - 16 || line.x >= label.x + label.width + 16)
+      crossings++
+    }
+  }
+  assert.equal(crossings, 9)
 })
 
 test('Fit mixed scripts, explicit line breaks and database text into the usable node area', () => {

@@ -130,7 +130,7 @@ export function buildSequence(input, limit = 100) {
       const left = start.x - start.halfWidth
       const right = end.x + end.halfWidth
       requireSequence(right - left <= 10000, t('Phase banner too wide. Shorten the span or text.'))
-      shape('note', row.label, (left + right) / 2, top + h / 2, right - left, h,
+      shape('rect', row.label, (left + right) / 2, top + h / 2, right - left, h,
         { ...noteStyle, bold: true, color: '#E8F0FF', stroke: '#B3C9EE', ink: '#184D9C' })
     }
     top += h + 8

@@ -82,7 +82,7 @@ function straighten(a, b, headings, label) {
     // Leave near the outer corridor, clear of the next layer's direct link.
     const side = a.x + b.x < 0 ? -1 : 1
     const inset = Math.max(48, labelWidth(label, 18, true) + 16)
-    return { startOffset: side * Math.max(24, a.w / 2 - inset), endOffset: side * (b.w / 2 - 48) }
+    return { startOffset: side * Math.max(24, a.w / 2 - inset), endOffset: 0 }
   }
   const heading = headings.get(Math.max(a.row, b.row)) ?? -Infinity
   const low = Math.max(a.x - a.w / 2, b.x - b.w / 2, heading) + 24

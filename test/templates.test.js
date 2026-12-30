@@ -135,7 +135,7 @@ testChinese('TCP sequences preserve message direction, states and spans as edita
     assert.ok(path.p.x === path.q.x && path.p.y < path.q.y && edge.dash)
   }
   const messages = doc.edges.filter(e => e.arrow === 'end').values()
-  const notes = doc.nodes.filter(n => n.type === 'note').values()
+  const annotations = doc.nodes.filter(n => n.type === 'note' || (n.type === 'rect' && n.y > client.y)).values()
   let previous = 0
   for (const step of tcpSequence.steps) {
     if (step.kind === 'message') {
@@ -155,7 +155,8 @@ testChinese('TCP sequences preserve message direction, states and spans as edita
       assert.ok(Math.abs(path.p.x - path.q.x) >= edge.label.length * edge.size + 40)
       continue
     }
-    const node = notes.next().value
+    const node = annotations.next().value
+    assert.equal(node.type, step.kind === 'span' ? 'rect' : 'note')
     assert.equal(labelLines(node).map(line => line.text).join('\n'), step.label)
     assert.ok(node.y - node.boxHeight / 2 > previous)
     previous = node.y + node.boxHeight / 2
@@ -165,7 +166,7 @@ testChinese('TCP sequences preserve message direction, states and spans as edita
       assert.ok(node.x + node.boxWidth / 2 >= server.x + server.boxWidth / 2)
     }
   }
-  assert.ok(messages.next().done && notes.next().done)
+  assert.ok(messages.next().done && annotations.next().done)
 })
 
 testChinese('Size multi-party sequences for their labels and reject invalid or oversized input', () => {

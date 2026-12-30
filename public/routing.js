@@ -348,8 +348,35 @@ function spread(group, source) {
   }
 }
 
-// Non-overlapping spans can reuse one track. Order parallel turns from the
-// outside in so that lines with the same direction need fewer crossings.
+// The first bend can cross the second link's departure, and the second
+// bend can cross the first link's arrival. Track order follows the flow.
+function trackCrossings(first, second) {
+  const departure = first.left < second.p.x && second.p.x < first.right
+  const arrival = second.left < first.q.x && first.q.x < second.right
+  return Number(departure) + Number(arrival)
+}
+
+function chooseTrack(tracks, span, space) {
+  // Start after all existing tracks. Moving past a track changes only
+  // crossings with that row. Prefer reusing a row on ties or in tight gaps.
+  let chosen = tracks.length
+  let best = space >= tracks.length * 26 ? 0 : Infinity
+  let change = 0
+  for (let i = tracks.length - 1; i >= 0; i--) {
+    let available = true
+    for (const other of tracks[i]) {
+      if (other.right <= span.left || span.right <= other.left) continue
+      available = false
+      change += trackCrossings(span, other) - trackCrossings(other, span)
+    }
+    if (available && change <= best) {
+      chosen = i
+      best = change
+    }
+  }
+  return chosen
+}
+
 function distribute(group) {
   if (group.length < 2) return
   spread(group, true)
@@ -362,20 +389,19 @@ function distribute(group) {
   })
   const start = Math.max(...spans.map(s => down ? s.p.y : -s.p.y))
   const end = Math.min(...spans.map(s => down ? s.q.y : -s.q.y))
-  if (end - start < 44) return
+  const space = end - start - 44
+  if (space < 0) return
   const tracks = []
+  // Visit parallel turns from the outside in.
   spans.sort((a, b) => Math.sign(a.q.x - a.p.x) - Math.sign(b.q.x - b.p.x) ||
     (a.p.x - b.p.x) * Math.sign(a.p.x - a.q.x))
   for (const span of spans) {
     if (span.left === span.right) continue
-    let track = tracks.find(row => row.every(s => s.right <= span.left || span.right <= s.left))
-    if (!track) {
-      track = []
-      tracks.push(track)
-    }
-    track.push(span)
+    const index = chooseTrack(tracks, span, space)
+    if (index === tracks.length) tracks.push([])
+    tracks[index].push(span)
   }
-  const step = Math.min(36, (end - start - 44) / Math.max(1, tracks.length - 1))
+  const step = Math.min(36, space / Math.max(1, tracks.length - 1))
   tracks.forEach((track, i) => {
     const y = (start + end) / 2 + (i - (tracks.length - 1) / 2) * step
     for (const { link } of track) link.trackY = down ? y : -y
@@ -427,7 +453,21 @@ function overlaps(a, b, gap) {
     a.y < b.y + b.height + gap && b.y < a.y + a.height + gap
 }
 
-function placeLabels(graph, routes) {
+function verticalSegments(routes) {
+  const vertical = []
+  for (const { points } of routes)
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i]
+      if (a.x === b.x) vertical.push({ x: a.x, min: Math.min(a.y, b.y), max: Math.max(a.y, b.y) })
+    }
+  return vertical
+}
+
+function bridgeHits(vertical, y, left, right) {
+  return vertical.filter(v => y > v.min + 4 && y < v.max - 4 && v.x > left + 6 && v.x < right - 6)
+}
+
+function placeLabels(graph, routes, vertical) {
   const occupied = []
   for (const node of graph.nodes) {
     const obstacle = node.behind ? frameTitle(node) : node
@@ -456,10 +496,12 @@ function placeLabels(graph, routes) {
     const w = Math.ceil(textWidth(edge.label, size, edge.bold)) + 12
     const h = size + 6
     let best = Infinity
-    function consider(center, penalty) {
+    function consider(center, penalty, crossings = []) {
       const candidate = box(center, w, h)
       if (occupied.some(b => overlaps(candidate, b, 4))) penalty += 10000
       if (segments.some(s => s.route !== r && overlaps(candidate, s, 5))) penalty += 1000
+      // Leave room for the 5-unit hop and a visible line on either side.
+      if (crossings.some(v => Math.abs(center.x - v.x) < w / 2 + 16)) penalty += 100
       if (penalty < best) {
         best = penalty
         r.center = center
@@ -473,6 +515,7 @@ function placeLabels(graph, routes) {
     } else {
       for (const part of parts) {
         const flat = part.height === 0
+        const crossings = flat ? bridgeHits(vertical, part.y, part.x, part.x + part.width) : []
         const room = flat ? part.width - w : part.height - h
         const penalty = Math.max(0, 32 - room) * 4 + (flat ? 0 : 2)
         const length = flat ? part.width : part.height
@@ -481,7 +524,7 @@ function placeLabels(graph, routes) {
         for (const ratio of [0.5, 0.33, 0.67, 0.2, 0.8, inset, 1 - inset]) {
           if (ratio !== 0.5 && (ratio < inset || ratio > 1 - inset)) continue
           consider({ x: part.x + part.width * ratio, y: part.y + part.height * ratio },
-            penalty + Math.abs(0.5 - ratio) * 10)
+            penalty + Math.abs(0.5 - ratio) * 10, crossings)
           if (best <= penalty) break
         }
         if (best === 0) break
@@ -497,20 +540,16 @@ export function routeGraph(graph, jumps = true) {
   automaticRoutes(links)
   const routes = links.map(({ a, b, edge, ends, trackY }) =>
     route(a, b, { ...edge, ...ends }, undefined, graph.nodes, trackY))
-  placeLabels(graph, routes)
-  if (jumps) bridges(routes.filter((_, i) => graph.edges[i].route !== 'straight' || graph.edges[i].arrow !== 'none'))
+  // Toggling line jumps must not move captions or change the export bounds.
+  const jumpRoutes = routes.filter((_, i) => graph.edges[i].route !== 'straight' || graph.edges[i].arrow !== 'none')
+  const vertical = verticalSegments(jumpRoutes)
+  placeLabels(graph, routes, vertical)
+  if (jumps) bridges(jumpRoutes, vertical)
   return routes
 }
 
 // Draw a small arc where a horizontal segment crosses a vertical one.
-export function bridges(routes) {
-  const vertical = []
-  for (const { points } of routes)
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1],
-        b = points[i]
-      if (a.x === b.x) vertical.push({ x: a.x, min: Math.min(a.y, b.y), max: Math.max(a.y, b.y) })
-    }
+export function bridges(routes, vertical = verticalSegments(routes)) {
   // Dense graphs can have quadratically many intersections. Bound the extra
   // SVG geometry and fall back to the original tracks as a single batch.
   let remaining = 10000
@@ -524,10 +563,7 @@ export function bridges(routes) {
         b = r.points[i]
       if (a.y === b.y) {
         const dir = Math.sign(b.x - a.x)
-        const hits = vertical
-          .filter(
-            (v) => a.y > v.min + 4 && a.y < v.max - 4 && (v.x - a.x) * dir > 6 && (b.x - v.x) * dir > 6,
-          )
+        const hits = bridgeHits(vertical, a.y, Math.min(a.x, b.x), Math.max(a.x, b.x))
           .sort((s, t) => (s.x - t.x) * dir)
         let last = a.x
         for (const { x } of hits) {

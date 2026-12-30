@@ -101,8 +101,25 @@ export function arrangeLanes(lanes: any, nodes: Map<string, any>, edges: any[], 
     previous = { id: task.id, lane }
     return { id: task.alias, lane, step }
   })
+  // Reserve space once per gap, even when several lanes need clearance.
+  const extraGaps = new Set<number>()
+  if (vertical) {
+    edges.forEach(({ from, to, label }, i) => {
+      const a = cells[rank.get(from)!]
+      const b = cells[rank.get(to)!]
+      if (returns.has(i) && b.step === 0) extraGaps.add(0)
+      if (label && a.lane === b.lane && Math.abs(a.step - b.step) === 1) {
+        extraGaps.add(Math.max(a.step, b.step))
+      }
+    })
+  }
+  // Extra clearance must fit inside the editor's lane size limit.
+  const maxSpan = 10000
+  const remaining = Math.max(0, maxSpan - rowHeights.reduce((sum, h) => sum + h, 0))
+  const clearance = extraGaps.size ? Math.min(24, Math.floor(remaining / extraGaps.size)) : 0
   let totalHeight = 0
-  const centers = rowHeights.map(h => {
+  const centers = rowHeights.map((h, step) => {
+    if (extraGaps.has(step)) totalHeight += clearance
     totalHeight += h
     return totalHeight - h / 2 - rowHeights[0] / 2
   })
@@ -113,7 +130,7 @@ export function arrangeLanes(lanes: any, nodes: Map<string, any>, edges: any[], 
   }))
   const count = rowHeights.length
   const span = vertical ? totalHeight : count * cellWidth
-  check(span <= 10000, t('Lane too long. Reduce the steps or split the flow.'))
+  check(span <= maxSpan, t('Lane too long. Reduce the steps or split the flow.'))
   const header = vertical ? 64 : Math.max(124, ...lanes.map(lane => lane.label.length * 18 + 32))
   const addNodes = lanes.flatMap(({ label }, index) => {
     const x = (vertical ? index : (count - 1) / 2) * cellWidth
