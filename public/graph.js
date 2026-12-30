@@ -308,6 +308,14 @@ export const outlines = {
 }
 
 export function outline(node) {
+  // Leave the gateway marker, clock hands and envelope flap visible above
+  // the caption. Empty symbols retain their full-size central markings.
+  if (node.label) {
+    if (node.type === 'gateway') return '<path d="M-48 0L0 -48L48 0L0 48ZM-8 -24L8 -8M8 -24L-8 -8"/>'
+    if (node.type === 'parallel') return '<path d="M-48 0L0 -48L48 0L0 48ZM-10 -16H10M0 -26V-6"/>'
+    if (node.type === 'timer') return '<path d="M0 -38A38 38 0 1 1 0 38A38 38 0 1 1 0 -38ZM0 -29V-14M0 -14L12 -8"/>'
+    if (node.type === 'message') return '<path d="M-52 -32H52V32H-52ZM-52 -32L0 -5L52 -32"/>'
+  }
   if (node.type === 'firewall' && node.label) {
     // A clear centre course keeps the bricks visible around the caption.
     return '<path d="M-70 -42H70V42H-70ZM-70 -27H70M-70 -12H70M-70 12H70M-70 27H70' +

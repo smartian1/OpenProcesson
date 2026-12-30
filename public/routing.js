@@ -73,7 +73,7 @@ function textPadding(n) {
 }
 
 function textArea(n) {
-  const factor = n.type === 'diamond' ? 0.62 : 1
+  const factor = diamondShapes.has(n.type) ? 0.62 : 1
   const inset = Math.max(0, width(n) * textScale(n) - textPadding(n)) * factor
   // The lid takes the top third of the cylinder. Its outline scales with the node.
   const top = n.type === 'db' ? height(n) * 0.67 : 0
@@ -158,6 +158,8 @@ export function labelLines(n) {
   if (visible.length === 1 && (!n.verticalAlign || n.verticalAlign === 'middle')) {
     if (n.type === 'person') offset = Math.min(gap, height(n) / 2)
     if (n.type === 'router') offset = -Math.min(gap, height(n) / 14)
+    if (['gateway', 'parallel', 'timer'].includes(n.type)) offset = Math.min(gap, height(n) / 6)
+    if (n.type === 'message') offset = Math.min(gap, height(n) / 3)
   }
   return visible.map((text, i) => {
     const style = caption && i ? caption : n
@@ -175,7 +177,14 @@ export function labelLines(n) {
 }
 
 const deviceBoxes = ['server', 'firewall', 'switch', 'balance', 'rack', 'gatewayCloud']
-const detailedIcons = new Set([...deviceBoxes, 'actor', 'person', 'lock', 'monitor', 'router'])
+const diamondShapes = new Set(['diamond', 'gateway', 'parallel', 'sort'])
+const roundIcons = new Set(['timer', 'junction', 'or'])
+const detailedIcons = new Set([
+  ...deviceBoxes, ...roundIcons, 'actor', 'person', 'lock', 'monitor', 'router',
+  'gateway', 'parallel', 'message', 'sort', 'process', 'table', 'matrix', 'row', 'column',
+  'classBox', 'entity', 'org', 'phone', 'window', 'tablet', 'android', 'keyboard',
+  'photo', 'stairs', 'sofa', 'flow', 'lifeline', 'timeline', 'gantt', 'tabs', 'menu',
+])
 
 // Keep the label inside the existing node. A small opaque backing clears
 // internal strokes even after resizing, wrapping or changing alignment.
@@ -185,11 +194,20 @@ export function iconLabelBox(n, lines, canvasColor = '#ffffff') {
   const w = Math.max(...lines.map(({ text, style }) => textWidth(text, style.size || 15, style.bold)))
   const left = first.x - (first.anchor === 'start' ? 0 : first.anchor === 'end' ? w : w / 2)
   // labelLines places each baseline 0.34 em below its line centre.
-  const top = first.y - (first.style.size || 15) * 0.84
-  const bottom = last.y + (last.style.size || 15) * 0.16
+  const halfHeight = n.type === 'flow' ? height(n) * 12 / 32 : height(n)
+  const top = Math.max(2 - halfHeight, first.y - (first.style.size || 15) * 0.84 - 2)
+  const bottom = Math.min(halfHeight - 2, last.y + (last.style.size || 15) * 0.16 + 2)
+  // Fit both far corners inside the sloping or circular outline.
+  const fraction = Math.max(Math.abs(top), Math.abs(bottom)) / height(n)
+  let limit = width(n) - 2
+  if (diamondShapes.has(n.type)) limit = width(n) * (1 - fraction) - 2
+  if (roundIcons.has(n.type)) limit = width(n) * Math.sqrt(Math.max(0, 1 - fraction ** 2)) - 2
+  const x = Math.max(-limit, left - 4)
+  const right = Math.min(limit, left + w + 4)
+  if (right <= x || bottom <= top) return
   return {
-    x: left - 4, y: top - 2, width: w + 8, height: bottom - top + 4,
-    fill: n.fillOpacity < 0.5 ? canvasColor : n.color,
+    x, y: top, width: right - x, height: bottom - top,
+    fill: n.fillOpacity < 0.5 ? canvasColor : n.color ?? canvasColor,
   }
 }
 
@@ -492,26 +510,38 @@ function routePath(a, b, edge, cursor, obstacles, placement, dividers) {
           points.some((t, i) => i && cuts(points[i - 1], t, n, 16)))) {
         points = orthogonal(a, b, start, end, p, q, obstacles, edge, dividers)
       }
-      const i = Math.floor((points.length - 1) / 2)
-      const s = points[i],
-        t = points[i + 1] ?? s
-      center = { x: (s.x + t.x) / 2, y: (s.y + t.y) / 2 }
     }
-    path = 'M' + points.map(xy).join('L')
+    return polyline(points, start, end)
   }
   return { p, q, points, path, center, start, end }
 }
 
+function polyline(points, start, end) {
+  const i = Math.floor((points.length - 1) / 2)
+  const s = points[i], t = points[i + 1] ?? s
+  const center = { x: (s.x + t.x) / 2, y: (s.y + t.y) / 2 }
+  const path = 'M' + points.map(xy).join('L')
+  return { p: points[0], q: points.at(-1), points, path, center, start, end }
+}
+
 // Group both ends together. A return and an outgoing branch can share a
 // side even if they belong to different corridors.
-function spread(links) {
+function spread(links, outgoing) {
   const buckets = new Map()
   function add(link, node, side, key, other) {
     const id = node.id + ':' + side
     if (!buckets.has(id)) buckets.set(id, { node, side, ends: [] })
-    const value = side === 'left' || side === 'right' ? other.y - node.y : other.x - node.x
+    const lateral = side === 'left' || side === 'right'
+    const farSide = key === 'q' ? link.ends.start : link.ends.end
+    const far = port(other, farSide)
+    const value = lateral ? far.y - node.y : far.x - node.x
     // Nest both departures and arrivals so the outer return passes the inner one.
-    const order = link.returning ? -value : value
+    let order = link.ends.start === link.ends.end ? -value : value
+    if (link.staggered) {
+      // At a single elbow the longest leg belongs on the outside of the fan.
+      const distance = lateral ? other.x - node.x : other.y - node.y
+      order = -Math.sign(value) * Math.abs(distance)
+    }
     const fixed = key === 'p' ? link.edge.startOffset : link.edge.endOffset
     buckets.get(id).ends.push({ link, key, order, fixed })
   }
@@ -523,8 +553,13 @@ function spread(links) {
     const [dx, dy] = vectors[side]
     const extent = dx ? height(node) : width(node)
     const inset = Math.max(0, extent - (dx ? 16 : 18))
-    const usable = node.type === 'diamond' ? inset : Math.min(inset, portLimit(node, side))
-    const followSlope = dx || ends.length > 2 || ends.some(e => e.link.returning || e.link.edge.route === 'straight')
+    // A slim task bar still has half of its short side available for arrows.
+    const bar = dx && ['rect', 'box'].includes(node.type) && ends.some(e => e.link.staggered)
+    let usable = diamondShapes.has(node.type) ? inset : Math.min(inset, portLimit(node, side))
+    if (bar) usable = Math.max(usable, extent / 2)
+    const followSlope = dx || node.type !== 'diamond' || ends.length > 2 || outgoing.get(node)?.length > 2 ||
+      ends.some(({ link, key }) => link.returning || link.staggered || link.edge.route === 'straight' ||
+        key !== ends[0].key || link.edge.stroke !== ends[0].link.edge.stroke)
     const step = Math.min(32, 2 * usable / Math.max(1, ends.length - 1))
     const shifts = ends.map((_, i) => (i - (ends.length - 1) / 2) * step)
     // Reserve the closest slot to each fixed offset, including an explicit zero.
@@ -542,9 +577,10 @@ function spread(links) {
       if (fixed !== undefined) continue
       const shift = shifts[index++]
       const anchor = port(node, side, 0, shift)
+      if (bar) anchor.y = node.y + shift
       // Automatic fan-outs can follow the slope. Keep the familiar shared
       // stem of a binary top-down decision and all manual vertex anchors.
-      if (node.type === 'diamond' && shift && (followSlope || key === 'q')) {
+      if (diamondShapes.has(node.type) && shift && (followSlope || key === 'q')) {
         const fraction = 1 - Math.abs(shift) / extent
         anchor.x = node.x + (dx ? dx * width(node) * fraction : shift)
         anchor.y = node.y + (dy ? dy * height(node) * fraction : shift)
@@ -644,6 +680,36 @@ function sideTracks(links, nodes) {
   }
 }
 
+// Staggered task bars often leave less room between rows or columns than
+// two bends need. Try one corner in the clear, then bypass a spanning bar
+// on its forward side when it closes both approaches to the next task.
+function staggeredEnds(a, b, nodes) {
+  const gapX = b.x - width(b) - a.x - width(a)
+  const gapY = b.y - height(b) - a.y - height(a)
+  if (b.x < a.x + width(a) + 18 || gapY < 0 || ![a, b].some(n =>
+    (n.type === 'rect' || n.type === 'box') && width(n) >= 3 * height(n))) return
+  const blocked = nodes.some(n => !n.behind && n.y > a.y && n.y < b.y &&
+    width(n) >= 3 * height(n) && cuts(a, { x: a.x, y: b.y }, n))
+  if (!blocked && (gapX < 0 || Math.min(gapX, gapY) >= 44)) return
+  const clear = turn => !nodes.some(n => n !== a && n !== b && blocks(n, a, b) &&
+    (cuts(a, turn, n, 16) || cuts(turn, b, n, 16)))
+  if (!blocked && clear({ x: a.x, y: b.y })) return { start: 'bottom', end: 'left' }
+  if (clear({ x: b.x, y: a.y })) return { start: 'right', end: 'top' }
+  return { start: 'right', end: 'right' }
+}
+
+function branchBetween(node, other, outgoing) {
+  return diamondShapes.has(node.type) && outgoing.get(node)?.some(({ b }) =>
+    !b.behind && b.x === node.x && (b.y - node.y) * (b.y - other.y) < 0)
+}
+
+function blockedShortcut(a, b, split, nodes) {
+  if (split.length < 2) return false
+  const blocksShortcut = n => n !== a && n !== b && !n.behind && cuts(a, b, n)
+  // Two off-axis arms of a decision may rejoin on the centreline farther on.
+  return diamondShapes.has(a.type) ? nodes.some(blocksShortcut) : split.some(other => blocksShortcut(other.b))
+}
+
 function automaticRoutes(links, nodes) {
   const outgoing = new Map()
   for (const link of links) {
@@ -676,18 +742,31 @@ function automaticRoutes(links, nodes) {
         const separated = Math.abs(a.y - b.y) > height(a) + height(b) + 14
         const horizontal = !separated || (across && Math.abs(a.x - b.x) > width(a) + width(b) + 14)
         link.horizontal = horizontal
+        const step = separated && !active.has(b) && staggeredEnds(a, b, nodes)
+        const split = outgoing.get(a)
         if (active.has(b)) {
           const side = horizontal ? (a.y <= b.y ? 'top' : 'bottom') : (a.x <= b.x ? 'left' : 'right')
           link.ends = { start: side, end: side }
           link.returning = true
           outer.push(link)
-        } else if ((horizontal ? a.y === b.y : a.x === b.x) &&
-          outgoing.get(a).some(other => other.b !== b && !other.b.behind && cuts(a, b, other.b))) {
+        } else if (step) {
+          link.ends = step
+          if (step.start === step.end) outer.push(link)
+          else link.staggered = true
+        } else if ((horizontal ? a.y === b.y : a.x === b.x) && blockedShortcut(a, b, split, nodes)) {
           // A shortcut past another branch of this split must clear the whole
           // intervening rank, including siblings away from the centreline.
           const side = horizontal ? 'bottom' : 'right'
           link.ends = { start: side, end: side }
           outer.push(link)
+        } else if (!horizontal && branchBetween(a, b, outgoing)) {
+          // Leave the straight branch on the vertex. Take the bypass around
+          // the far side of the split before turning back towards the join.
+          link.ends = { start: b.x < a.x ? 'right' : 'left', end: b.y > a.y ? 'top' : 'bottom' }
+        } else if (!horizontal && Math.abs(a.x - b.x) > width(a) + width(b) + 44 && branchBetween(b, a, outgoing)) {
+          // An incoming link from below or above would compete with the
+          // straight exit. Approach from the nearer flank instead.
+          link.ends = { start: b.y > a.y ? 'bottom' : 'top', end: b.x > a.x ? 'left' : 'right' }
         } else {
           const axis = horizontal ? 'x' : 'y'
           const [start, end] = horizontal ? ['right', 'left'] : ['bottom', 'top']
@@ -702,13 +781,64 @@ function automaticRoutes(links, nodes) {
     active.delete(a)
   }
   for (const node of outgoing.keys()) visit(node)
-  spread(automatic)
+  spread(automatic, outgoing)
   for (const group of groups.values()) distribute(group)
   sideTracks(outer, nodes)
 }
 
 function box(center, width, height) {
   return { x: center.x - width / 2, y: center.y - height / 2, width, height }
+}
+
+// Edges from different ranks can still pick the same lane at an obstacle
+// or join. Slide only complete interior runs, keeping both port legs intact.
+function separateTracks(links, routes, nodes, dividers) {
+  const lanes = new Map()
+  const movable = []
+  function reserve(run) {
+    const key = run.axis + run.a[run.axis]
+    if (!lanes.has(key)) lanes.set(key, [])
+    lanes.get(key).push(run)
+  }
+  for (const [index, { points }] of routes.entries()) {
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i]
+      if (a.x !== b.x && a.y !== b.y) continue
+      const axis = a.x === b.x ? 'x' : 'y'
+      const along = axis === 'x' ? 'y' : 'x'
+      const run = { index, i, axis, along, a, b, length: Math.abs(a[along] - b[along]) }
+      reserve(run)
+      if (links[index].ends.start && i > 1 && i < points.length - 1) movable.push(run)
+    }
+  }
+  // Move the shorter inner run first to keep nested turns in order.
+  movable.sort((a, b) => a.length - b.length)
+  for (const run of movable) {
+    const { index, i, axis, along, a, b } = run
+    const lane = lanes.get(axis + a[axis])
+    const shares = other => other.index !== index &&
+      Math.max(other.a[along], other.b[along]) > Math.min(a[along], b[along]) &&
+      Math.min(other.a[along], other.b[along]) < Math.max(a[along], b[along])
+    if (!lane.some(shares)) continue
+    const { points, start, end } = routes[index]
+    const before = points[i - 2], after = points[i + 1]
+    for (const shift of [-24, 24, -36, 36, -16, 16]) {
+      const next = a[axis] + shift
+      if ([before, after].some(p => (next - p[axis]) * Math.sign(a[axis] - p[axis]) < 18)) continue
+      if (lanes.get(axis + next)?.some(shares)) continue
+      const from = { ...a, [axis]: next }, to = { ...b, [axis]: next }
+      if (alongDivider(from, to, dividers)) continue
+      if (nodes.some(node => {
+        const n = blocks(node, points[0], points.at(-1)) ? node : frameTitle(node)
+        return n && (cuts(from, to, n, 16) || cuts(a, from, n, 16) || cuts(b, to, n, 16))
+      })) continue
+      lane.splice(lane.indexOf(run), 1)
+      a[axis] = b[axis] = next
+      reserve(run)
+      routes[index] = polyline(points, start, end)
+      break
+    }
+  }
 }
 
 function overlaps(a, b, gap) {
@@ -760,9 +890,9 @@ function placeLabels(graph, routes, vertical, dividers) {
   for (const { r, edge, parts } of labels) {
     const { width: w, height: h } = labelSize(edge)
     let best = Infinity
-    function consider(center, penalty, crossings = []) {
+    function consider(center, penalty, crossings = [], nodeGap = 4) {
       const candidate = box(center, w, h)
-      if (obstacles.some(b => overlaps(candidate, b, 4))) return
+      if (obstacles.some(b => overlaps(candidate, b, nodeGap))) return
       if (occupied.some(b => overlaps(candidate, b, 4))) penalty += 10000
       if (dividers.some(d => overlaps(candidate, d, 4))) penalty += 500
       // Elbows can move captions to a different leg. On straight links,
@@ -792,6 +922,12 @@ function placeLabels(graph, routes, vertical, dividers) {
         if (best === 0) break
       }
     } else {
+      // A short exit followed by a long bypass should name the branch near
+      // the split, even if the final horizontal run has more room.
+      if (parts.length >= 4 && parts[0].width && parts[0].width < w + 20 && parts[1].height > 4 * h) {
+        const bend = r.points[1]
+        consider({ x: bend.x, y: bend.y + Math.sign(r.points[2].y - bend.y) * 2 * h }, 0)
+      }
       for (const part of parts) {
         const flat = part.height === 0
         const crossings = flat ? bridgeHits(vertical, part.y, part.x, part.x + part.width) : []
@@ -807,6 +943,16 @@ function placeLabels(graph, routes, vertical, dividers) {
           if (best <= penalty) break
         }
         if (best === 0) break
+      }
+    }
+    // When the midpoint would cover a turn or leave no room for the arrow,
+    // try the white space just beside the line before jumping an entire row.
+    if (best >= 1000 && !r.path.includes('C')) {
+      for (const part of parts) {
+        if (part.height || part.width < w + 4) continue
+        const x = part.x + part.width / 2
+        consider({ x, y: part.y - h / 2 - 5 }, 300, [], 2)
+        consider({ x, y: part.y + h / 2 + 5 }, 301, [], 2)
       }
     }
     // A short or fixed path may have no safe position on the line. Slide
@@ -836,6 +982,7 @@ export function routeGraph(graph, jumps = true) {
   const dividers = laneDividers(graph.nodes)
   const routes = links.map(link =>
     routePath(link.a, link.b, { ...link.edge, ...link.ends }, undefined, graph.nodes, link, dividers))
+  separateTracks(links, routes, graph.nodes, dividers)
   // Toggling line jumps must not move captions or change the export bounds.
   const jumpRoutes = routes.filter((_, i) => graph.edges[i].route !== 'straight' || graph.edges[i].arrow !== 'none')
   const vertical = verticalSegments(jumpRoutes)

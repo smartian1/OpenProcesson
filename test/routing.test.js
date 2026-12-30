@@ -213,6 +213,99 @@ test('Keep a fixed, short connector caption visible when it cannot fit between n
   }
 })
 
+test('Keep a short caption near its arrow and spread BPMN branches along the diamond outline', () => {
+  const nodes = [
+    { id: 'offer', type: 'rect', x: 0, y: 0 },
+    { id: 'split', type: 'gateway', x: 210, y: 0 },
+    { id: 'first', type: 'rect', x: 450, y: -90 },
+    { id: 'second', type: 'rect', x: 450, y: 90 },
+    { id: 'join', type: 'parallel', x: 690, y: 0 },
+  ]
+  const edges = [
+    { from: 'offer', to: 'split', label: '等待回复' },
+    { from: 'split', to: 'first' }, { from: 'split', to: 'second' },
+    { from: 'first', to: 'join' }, { from: 'second', to: 'join' },
+  ]
+  const [wait, up, down, first, second] = routeGraph({ nodes, edges })
+  assert.equal(wait.label.y + wait.label.height, wait.p.y - 5)
+  assert.ok(wait.label.x > wait.p.x && wait.label.x + wait.label.width < wait.q.x)
+  for (const [node, high, low] of [[nodes[1], up.p, down.p], [nodes[4], first.q, second.q]]) {
+    assert.ok(high.y < node.y && low.y > node.y)
+    for (const p of [high, low]) {
+      assert.equal(Math.abs(p.x - node.x) / width(node) + Math.abs(p.y - node.y) / height(node), 1)
+    }
+  }
+})
+
+test('Bypass a spanning task on the right and nest the two milestone dependencies', () => {
+  const nodes = [
+    { id: 'first', type: 'rect', x: 340, y: 138, boxWidth: 254, boxHeight: 38 },
+    { id: 'second', type: 'rect', x: 340, y: 212, boxWidth: 254, boxHeight: 38 },
+    { id: 'bar', type: 'rect', x: 408, y: 286, boxWidth: 390, boxHeight: 38 },
+    { id: 'ready', type: 'diamond', x: 544, y: 360, boxWidth: 94, boxHeight: 58 },
+  ]
+  const edges = ['first', 'second'].map(from => ({ from, to: 'ready' }))
+  const [outer, inner] = routeGraph({ nodes, edges })
+  assert.ok(outer.points[1].x > inner.points[1].x && inner.points[1].x > nodes[2].x + width(nodes[2]))
+  assert.ok(outer.q.y > inner.q.y)
+  for (const r of [outer, inner]) {
+    assert.equal(r.start, 'right')
+    assert.ok(r.points.every(p => p.x >= r.p.x))
+    assert.ok(!r.arcs)
+  }
+  edges[0].start = 'bottom'
+  assert.equal(routeGraph({ nodes, edges })[0].start, 'bottom')
+})
+
+test('Separate cross-rank vertical runs while preserving manual ports and arrow clearance', () => {
+  const nodes = [[0, -360], [360, 120], [60, -120], [300, 360], [-600, 1000], [600, 1000]]
+    .map(([x, y], i) => ({ id: String(i), type: 'rect', x, y, boxWidth: 80, boxHeight: 80 }))
+  const edges = [0, 2, 4].map(i => ({ from: String(i), to: String(i + 1) }))
+  const [one, two] = routeGraph({ nodes, edges })
+  assert.ok(Math.abs(one.points[1].x - two.points[1].x) >= 16)
+  for (const r of [one, two]) {
+    assert.equal(r.points[1].x, r.points[2].x)
+    assert.ok(r.points[1].x - r.p.x >= 18 && r.q.x - r.points[2].x >= 18)
+  }
+  Object.assign(edges[0], { start: 'right', end: 'left', startOffset: 8 })
+  const [manual, automatic] = routeGraph({ nodes, edges })
+  assert.equal(manual.p.y, nodes[0].y + 8)
+  assert.equal(manual.points[1].x, 180)
+  assert.notEqual(automatic.points[1].x, manual.points[1].x)
+})
+
+test('Keep an inserted decision clear of the payment labels and separate both returns to shipping', () => {
+  const nodes = [
+    ['paid', 'diamond', 0, 281], ['confirm', 'rect', -125, 433], ['release', 'rect', 125, 433],
+    ['ship', 'rect', -125, 565], ['closed', 'pill', 125, 565], ['ask', 'diamond', 366, 23],
+    ['receipt', 'paper', 366, 178], ['send', 'rect', 366, 313],
+  ].map(([id, type, x, y]) => ({ id, type, x, y }))
+  const edges = [
+    { from: 'paid', to: 'confirm', label: '支付成功' }, { from: 'paid', to: 'release', label: '15 分钟超时' },
+    { from: 'release', to: 'closed' }, { from: 'confirm', to: 'ask', label: '已确认' },
+    { from: 'ask', to: 'receipt', label: '是' }, { from: 'receipt', to: 'send', label: 'PDF' },
+    { from: 'send', to: 'ship', label: '已发送' }, { from: 'ask', to: 'ship', label: '否' },
+  ]
+  const before = routeGraph({ nodes: nodes.slice(0, 5), edges: edges.slice(0, 3) })
+  const [success, timeout, , confirmed, yes, , sent, no] = routeGraph({ nodes, edges })
+  assert.deepEqual(timeout.points, before[1].points)
+  assert.deepEqual(success.p, timeout.p)
+  assert.equal(yes.start, 'bottom')
+  assert.equal(no.start, 'right')
+  assert.ok(no.points[1].x > yes.p.x)
+  assert.ok(no.center.y < yes.q.y)
+  assert.ok(Math.abs(sent.points.at(-2).y - no.points.at(-2).y) >= 16)
+  for (const [i, p] of confirmed.points.slice(1).entries()) {
+    const q = confirmed.points[i]
+    assert.ok(!overlaps(timeout.label, {
+      x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(p.x - q.x), height: Math.abs(p.y - q.y),
+    }))
+  }
+  edges[1].stroke = '#ba4f3e'
+  const [normal, warning] = routeGraph({ nodes, edges })
+  assert.ok(normal.p.x < warning.p.x)
+})
+
 test('Assign different vertical tracks to overlapping turns between the same columns', () => {
   const nodes = [[0, -100], [0, 100], [400, -100], [400, 100]].map(([x, y], i) =>
     ({ id: String(i), type: 'rect', x, y }))

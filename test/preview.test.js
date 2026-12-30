@@ -201,3 +201,22 @@ test('Keep icon captions clear of detail strokes and use the canvas on transpare
   assert.equal(svg.match(/rx="3"/g).length, 4)
   assert.equal(iconLabelBox({ ...wall, label: '' }, []), undefined)
 })
+
+test('Clear internal strokes without covering the outlines of small gateways and timers', () => {
+  for (const type of ['gateway', 'parallel', 'timer', 'message', 'junction', 'or', 'sort', 'matrix', 'table',
+    'process', 'classBox', 'entity', 'org', 'phone', 'window', 'tablet', 'android', 'keyboard', 'photo',
+    'stairs', 'sofa', 'flow']) {
+    const node = { type, label: '确认', color: '#fff0cc' }
+    const plate = iconLabelBox(node, labelLines(node))
+    assert.ok(plate && plate.width >= 30 && plate.height >= 15, type)
+    assert.equal(plate.fill, node.color)
+  }
+  for (const type of ['gateway', 'parallel', 'timer']) {
+    const node = { id: type, type, label: '回执？', x: 0, y: 0, boxWidth: 72, boxHeight: 64, size: 11, fillOpacity: 0 }
+    const plate = iconLabelBox(node, labelLines(node), '#182B44')
+    const dx = Math.max(Math.abs(plate.x), Math.abs(plate.x + plate.width)) / width(node)
+    const dy = Math.max(Math.abs(plate.y), Math.abs(plate.y + plate.height)) / height(node)
+    assert.ok(type === 'timer' ? Math.hypot(dx, dy) < 1 : dx + dy < 1)
+    assert.equal(plate.fill, '#182B44')
+  }
+})
