@@ -262,6 +262,8 @@ test('Nest two review loops and fan out from four points on the decision outline
     assert.equal(port(n, 'top', 0, 16).x, 16)
     assert.equal(port(n, 'top', 0, -16).x, -16)
   }
+  assert.equal(port({ ...a, type: 'paper' }, 'bottom').y, 27)
+  assert.equal(port({ ...a, type: 'paper', boxHeight: 128 }, 'bottom', 22).y, 54 + 22)
 })
 
 test('Anchor a turning cubic at half its measured length', () => {

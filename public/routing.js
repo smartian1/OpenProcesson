@@ -185,11 +185,13 @@ export function port(n, side, offset = 0, shift = 0) {
   if (!dx && n.type === 'pill') limit = Math.max(0, w - height(n))
   if (!dx && n.type === 'db') limit = w * 0.72
   const slide = Math.max(-limit, Math.min(limit, shift))
-  // Follow the elliptical rim when several arrows enter a database.
-  const rim = n.type === 'db' && !dx ? height(n) * 0.34 * (1 - Math.sqrt(1 - (slide / w) ** 2)) : 0
+  // The paper wave passes through (0, 27) within its 32-unit half-height.
+  let h = height(n)
+  if (n.type === 'paper' && side === 'bottom') h *= 27 / 32
+  if (n.type === 'db' && !dx) h -= h * 0.34 * (1 - Math.sqrt(1 - (slide / w) ** 2))
   return {
     x: n.x + dx * (w + offset) + (dx ? 0 : slide),
-    y: n.y + dy * (height(n) - rim + offset) + (dx ? slide : 0),
+    y: n.y + dy * (h + offset) + (dx ? slide : 0),
   }
 }
 export function nearest(n, p) {
