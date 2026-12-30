@@ -1,7 +1,7 @@
 import zh from './zh.js'
 import { t } from './locale.js'
 import { categories, categoryGroups } from './shapes.js'
-import { shapes, outlines } from './graph.js'
+import { shapes, outline } from './graph.js'
 import { width, height } from './routing.js'
 
 const $ = selector => document.querySelector(selector)
@@ -47,15 +47,16 @@ function loadGroups() {
   return initial
 }
 function thumbnail(type, style) {
-  const w = type === 'text' ? 36 : width({ type }) + 6
-  const h = height({ type }) + 6
+  const node = { type }
+  const w = type === 'text' ? 36 : width(node) + 6
+  const h = height(node) + 6
   const fill = style.color || (type === 'note' ? '#fff3b8' : '#ffffff')
-  const stroke = style.stroke || (type === 'note' && !style.color ? '#dfca72' : '#303844')
+  const stroke = style.stroke || (type === 'note' && !style.color ? '#795f21' : '#303844')
   const content = type === 'text'
     ? '<text y="22" text-anchor="middle" fill="' + (style.ink === '#ffffff' ? stroke : style.ink || stroke) + '" stroke="none" font-family="serif" font-size="64" font-weight="bold">T</text>'
-    : outlines[type]
+    : outline(node)
   const ratio = Math.max(w / 16, h / 14)
-  const scaleY = ['box', 'rect', 'pill', 'hex', 'paper', 'input', 'sub', 'db', 'delay',
+  const scaleY = ['box', 'rect', 'pill', 'note', 'hex', 'paper', 'input', 'sub', 'db', 'delay',
     'manual', 'card', 'stored', 'disk', 'internal', 'display', 'tape', 'manualInput'].includes(type)
     ? 1.48 : 1
   return `<svg viewBox="${-w} ${-h} ${w * 2} ${h * 2}" fill="${fill}" stroke="${stroke}"
