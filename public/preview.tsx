@@ -1,13 +1,18 @@
 import { t } from './locale.js'
 import React from 'react'
-import { route, width, height, shapeScale, graphBounds, labelLines } from './routing.js'
-import { outline } from './graph.js'
+import { routeGraph, width, height, shapeScale, graphBounds, labelLines } from './routing.js'
+import { edgePaint, outline, palette } from './graph.js'
 
-export function Preview({ doc, pixels }: { doc: any; pixels?: { width: number; height: number } }) {
+export function Preview({ doc, pixels, routes }: {
+  doc: any
+  pixels?: { width: number; height: number }
+  routes?: ReturnType<typeof routeGraph>
+}) {
   const id = React.useId().replaceAll(':', '')
   if (!pixels && !doc?.nodes?.length) return <span className="empty">{t('Blank canvas')}</span>
-  const nodes = new Map<string, any>(doc.nodes.map((n: any) => [n.id, n]))
-  const { x, y, w, h } = graphBounds(doc)
+  const paths = routes ?? routeGraph(doc)
+  const { lines, markers } = edgePaint(doc.edges, id)
+  const { x, y, w, h } = graphBounds(doc, 30, paths)
   function renderNode(n: any) {
     return (
       <g key={n.id} transform={`translate(${n.x} ${n.y})`}>
@@ -16,7 +21,7 @@ export function Preview({ doc, pixels }: { doc: any; pixels?: { width: number; h
         ) : (
           <g
             transform={shapeScale(n)}
-            stroke={n.stroke || '#6985ac'}
+            stroke={n.stroke || palette[n.color] || '#485569'}
             strokeWidth={n.weight || 1.5}
             strokeDasharray={n.dash ? '7 4' : undefined}
             fill={n.color}
@@ -25,9 +30,9 @@ export function Preview({ doc, pixels }: { doc: any; pixels?: { width: number; h
           />
         )}
         {labelLines(n).map(({ text, x, y, anchor, style }, index) => (
-          <text key={index} textAnchor={anchor} x={x} y={y} fill={style.ink || '#1a3049'}
+          <text key={index} textAnchor={anchor} x={x} y={y} fill={style.ink || '#263446'}
             fontSize={style.size || 15} fontWeight={style.bold ? 'bold' : 'normal'}
-            fontFamily={n.font} fontStyle={n.italic ? 'italic' : 'normal'}
+            fontFamily={n.font || 'Microsoft YaHei'} fontStyle={n.italic ? 'italic' : 'normal'}
             textDecoration={n.underline ? 'underline' : 'none'}>{text}</text>
         ))}
       </g>
@@ -38,40 +43,35 @@ export function Preview({ doc, pixels }: { doc: any; pixels?: { width: number; h
       width={pixels?.width ?? '100%'} height={pixels?.height ?? '100%'}
       style={{ background: doc.canvasColor }} viewBox={[x, y, w, h].join(' ')}>
       <defs>
-        <marker
-          id={id}
-          viewBox="0 0 10 10"
-          refX="10"
-          refY="5"
-          markerWidth="6"
-          markerHeight="6"
-          orient="auto"
-        >
-          <path d="M0 0L10 5L0 10Z" fill={pixels ? '#596d86' : 'context-stroke'} />
-        </marker>
-        <marker id={id + '-start'} viewBox="0 0 10 10" refX="0" refY="5"
-          markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M10 0L0 5L10 10Z" fill={pixels ? '#596d86' : 'context-stroke'} />
-        </marker>
+        {markers.map(({ id, refX, d, fill, stroke }) => (
+          <marker key={id} id={id} viewBox="0 0 10 10" refX={refX} refY="5"
+            markerWidth="6" markerHeight="6" orient="auto">
+            <path d={d} fill={fill} stroke={stroke} strokeWidth={1.5} />
+          </marker>
+        ))}
       </defs>
       {doc.nodes.filter((n: any) => n.behind).map(renderNode)}
+      {doc.edges.map((e: any, i: number) => (
+        <path key={i} d={paths[i].path} stroke={lines[i].color} strokeWidth={e.weight || 1.5}
+          strokeLinejoin="round" strokeDasharray={e.dash ? '7 4' : undefined}
+          markerStart={lines[i].start} markerEnd={lines[i].end} fill="none" />
+      ))}
+      {paths.map(({ arcs }, i) => arcs && (
+        <g key={i} fill="none">
+          <path d={arcs} stroke={doc.canvasColor || '#ffffff'} strokeWidth={(doc.edges[i].weight || 1.5) + 4} />
+          <path d={arcs} stroke={lines[i].color} strokeWidth={doc.edges[i].weight || 1.5} />
+        </g>
+      ))}
       {doc.edges.map((e: any, i: number) => {
-        const r = route(nodes.get(e.from), nodes.get(e.to), e, undefined, doc.nodes)
+        const { center, label } = paths[i]
+        if (!label) return null
         return (
           <g key={i}>
-            <path
-              d={r.path}
-              stroke={e.stroke || '#596d86'}
-              strokeWidth={e.weight || 1.5}
-              strokeDasharray={e.dash ? '7 4' : undefined}
-              markerStart={e.arrow === 'both' ? 'url(#' + id + '-start)' : undefined}
-              fill="none"
-              markerEnd={e.arrow === 'none' ? '' : 'url(#' + id + ')'}
-            />
-            <text x={r.center.x} y={r.center.y + 5} textAnchor="middle" fontSize={e.size || 15} fill={e.ink || "#263446"}
-              stroke="white" strokeWidth={6} paintOrder="stroke" fontWeight={e.bold ? 'bold' : 'normal'}>
-              {e.label}
-            </text>
+            <rect {...label} fill={doc.canvasColor || '#ffffff'} rx={3} />
+            <text x={center.x} y={center.y + (e.size || 15) * 0.34} textAnchor="middle"
+              fontSize={e.size || 15} fill={e.ink || '#263446'} fontFamily={e.font || 'Microsoft YaHei'}
+              fontStyle={e.italic ? 'italic' : 'normal'} textDecoration={e.underline ? 'underline' : 'none'}
+              fontWeight={e.bold ? 'bold' : 'normal'}>{e.label}</text>
           </g>
         )
       })}

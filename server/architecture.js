@@ -1,4 +1,5 @@
 import { t } from './locale.js'
+import { textWidth as labelWidth } from '../public/routing.js'
 // Both the gallery and the assistant compile the same semantic rows to ordinary
 // editor shapes. Only the supplied connections create arrows and legend entries.
 const endpoint = { width: 300, style: { size: 24, color: '#F5F8FF', stroke: '#9EB8E8', ink: '#1D458B' } }
@@ -75,11 +76,25 @@ function measureRow(row, edges) {
 
 // Attach a line between neighbouring rows where the two blocks overlap, so it
 // runs straight down and lines sharing a block keep separate ends.
-function straighten(a, b) {
-  if (!a || !b || Math.abs(a.row - b.row) !== 1) return {}
-  const low = Math.max(a.x - a.w / 2, b.x - b.w / 2) + 24
+function straighten(a, b, headings, label) {
+  if (a.row === b.row) return {}
+  if (Math.abs(a.row - b.row) > 1) {
+    // Leave near the outer corridor, clear of the next layer's direct link.
+    const side = a.x + b.x < 0 ? -1 : 1
+    const inset = Math.max(48, labelWidth(label, 18, true) + 16)
+    return { startOffset: side * Math.max(24, a.w / 2 - inset), endOffset: side * (b.w / 2 - 48) }
+  }
+  const heading = headings.get(Math.max(a.row, b.row)) ?? -Infinity
+  const low = Math.max(a.x - a.w / 2, b.x - b.w / 2, heading) + 24
   const high = Math.min(a.x + a.w / 2, b.x + b.w / 2) - 24
-  if (low > high) return {}
+  if (low > high) {
+    // The source and destination may have no common port beyond the title.
+    // Turn before entering the frame and land on its clear side.
+    const lower = a.row > b.row ? a : b
+    if (heading < lower.x - lower.w / 2) return {}
+    const offset = Math.min(lower.w / 2 - 24, Math.max(0, heading + 24 - lower.x))
+    return lower === b ? { endOffset: offset } : { startOffset: offset }
+  }
   const x = Math.max(low, Math.min(high, a.w < b.w ? a.x : b.x))
   return { startOffset: x - a.x, endOffset: x - b.x }
 }
@@ -164,7 +179,9 @@ export function buildArchitecture({ title, rows, edges = [], frames = [] }) {
     }
     bottom = tops[index] + row.height
   }
+  const headings = new Map()
   for (const { label, rows: [first, last] } of frames) {
+    headings.set(first, left - 24 + 14 + labelWidth(label, 24, true))
     const y = tops[first] - 48
     const h = tops[last] + layout[last].height + 24 - y
     shape('rect', label, 0, y + h / 2, width + 48, h, {
@@ -208,7 +225,7 @@ export function buildArchitecture({ title, rows, edges = [], frames = [] }) {
     if (!Object.hasOwn(lines, role) || !ids.has(from) || !ids.has(to) || from === to) {
       throw Error(t('Invalid architecture connector'))
     }
-    link(ids.get(from), ids.get(to), role, label, straighten(placed.get(from), placed.get(to)))
+    link(ids.get(from), ids.get(to), role, label, straighten(placed.get(from), placed.get(to), headings, label))
   }
   for (const sample of samples) link(...sample, '')
   return { title, nodes, edges: links }

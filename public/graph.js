@@ -1,5 +1,6 @@
 import { t } from './locale.js'
 import { symbols } from './shapes.js'
+import { fitLabel, width, height, sides } from './routing.js'
 
 export const shapes = {
   rect: t('Process'),
@@ -30,7 +31,40 @@ export const shapes = {
   ...Object.fromEntries(Object.entries(symbols).map(([id, [name]]) => [id, name])),
 }
 
-export const sides = ['top', 'right', 'bottom', 'left']
+export { sides }
+
+export const palette = {
+  '#e1edff': '#719df6',
+  '#fff0cc': '#eab352',
+  '#dcf7ed': '#55b998',
+  '#ffe6e0': '#ef9782',
+}
+
+// resvg does not resolve context-stroke. Share explicit per-color markers
+// between the interactive editor, exported SVG, and the PNG preview.
+export function edgePaint(edges, prefix, selected = -1) {
+  const markers = new Map()
+  function marker(color, kind) {
+    const id = prefix + '-' + kind + '-' + color.slice(1)
+    const open = kind === 'open'
+    const start = kind === 'start'
+    markers.set(id, {
+      id, refX: start ? 0 : 10,
+      d: open ? 'M1 1L9 5L1 9' : start ? 'M10 0L0 5L10 10Z' : 'M0 0L10 5L0 10Z',
+      fill: open ? 'none' : color, stroke: open ? color : 'none',
+    })
+    return 'url(#' + id + ')'
+  }
+  const lines = edges.map((edge, i) => {
+    const color = i === selected ? '#087cf0' : edge.stroke || '#596d86'
+    return {
+      color,
+      start: edge.arrow === 'both' ? marker(color, 'start') : 'none',
+      end: edge.arrow === 'none' ? 'none' : marker(color, edge.arrow === 'open' ? 'open' : 'end'),
+    }
+  })
+  return { lines, markers: [...markers.values()] }
+}
 export const fontSizes = [12, 14, 15, 16, 18, 20, 24, 28, 32]
 export const lineWeights = [1, 1.5, 2, 3, 4]
 function styleValid(item) {
@@ -49,7 +83,7 @@ function styleValid(item) {
     optional(item.font, ['Microsoft YaHei', 'SimSun', 'Arial', 'monospace']) &&
     optional(item.weight, lineWeights) &&
     optional(item.route, ['elbow', 'straight', 'curve', 'brace']) &&
-    optional(item.arrow, ['end', 'none', 'both']) &&
+    optional(item.arrow, ['end', 'none', 'both', 'open']) &&
     optional(item.start, sides) &&
     optional(item.end, sides) &&
     ['startOffset', 'endOffset'].every(
@@ -110,7 +144,7 @@ export function graphError(doc, translate = t) {
   return ''
 }
 
-export function layout(doc) {
+export function layers(doc) {
   const outgoing = new Map(doc.nodes.map((n) => [n.id, []]))
   const incoming = new Map(doc.nodes.map((n) => [n.id, 0]))
   for (const e of doc.edges) {
@@ -129,12 +163,35 @@ export function layout(doc) {
       for (const next of outgoing.get(id)) incoming.set(next, incoming.get(next) - 1)
     }
   }
-  const nodes = new Map(doc.nodes.map((n) => [n.id, n]))
-  rows.forEach((row, y) =>
-    row.forEach((id, x) => {
-      Object.assign(nodes.get(id), { x: (x - (row.length - 1) / 2) * 250, y: y * 132 })
-    }),
-  )
+  return rows
+}
+
+export function layout(doc) {
+  const rows = layers(doc)
+  const nodes = new Map(doc.nodes.map(n => [n.id, n]))
+  const rank = new Map(rows.flatMap((row, i) => row.map(id => [id, i])))
+  const traffic = rows.map(() => 0)
+  for (const edge of doc.edges) {
+    const i = rank.get(edge.from)
+    if (rank.get(edge.to) === i + 1) traffic[i]++
+  }
+  let bottom = 0
+  for (const [i, row] of rows.entries()) {
+    const members = row.map(id => nodes.get(id))
+    members.forEach(fitLabel)
+    const halfHeight = Math.max(...members.map(height))
+    const gap = 74 + Math.min(12, Math.max(0, (traffic[i - 1] ?? 0) - 3)) * 26
+    const y = i ? bottom + gap + halfHeight : 0
+    const span = members.reduce((sum, n) => sum + Math.max(170, width(n) * 2), (row.length - 1) * 80)
+    let left = -span / 2
+    for (const n of members) {
+      const cell = Math.max(170, width(n) * 2)
+      n.x = left + cell / 2
+      n.y = y
+      left += cell + 80
+    }
+    bottom = y + halfHeight
+  }
 }
 
 export function sequence(input) {

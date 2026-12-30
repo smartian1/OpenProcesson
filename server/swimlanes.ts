@@ -1,5 +1,5 @@
 import { t } from './locale.js'
-import { layout } from '../public/graph.js'
+import { layers } from '../public/graph.js'
 import { width, height } from '../public/routing.js'
 import { check } from './store.js'
 import { titleShapes } from './architecture.js'
@@ -73,18 +73,17 @@ export function arrangeLanes(lanes: any, nodes: Map<string, any>, edges: any[], 
   }
   check(membership.size === nodes.size, t('Assign an owner to every step.'))
 
-  const tasks = [...nodes].map(([alias, node]) => ({ id: node.id, alias, node, x: 0, y: 0 }))
-  layout({ nodes: tasks, edges })
+  const byId = new Map([...nodes].map(([alias, node]) => [node.id, { id: node.id, alias, node }]))
+  const tasks = layers({ nodes: [...nodes.values()], edges }).flat().map(id => byId.get(id)!)
   const columnWidths = vertical ? lanes.map(lane => lane.label.length * 18 + 32) : []
   const cellWidth = Math.max(224, ...columnWidths, ...tasks.map(t => width(t.node) * 2 + gap))
   const cellHeight = Math.max(144, ...tasks.map(t => height(t.node) * 2 + 72))
   // Align successive handoffs across lanes. Start a new column on a repeat
   // or a return to an earlier lane so steps cannot cover one another.
-  tasks.sort((a, b) => a.y - b.y)
   const rank = new Map(tasks.map((task, i) => [task.id, i]))
   const returns = new Set<number>()
-  // A step that work is sent back from or to needs its own column. Otherwise
-  // the return would lie on top of the handoff that shares that column.
+  // Keep consecutive return endpoints apart. Other handoffs can share a row
+  // with a loop endpoint because laneRoutes assigns their ports independently.
   const looped = new Set<string>()
   edges.forEach(({ from, to }, i) => {
     if (rank.get(from)! < rank.get(to)!) return
@@ -92,26 +91,33 @@ export function arrangeLanes(lanes: any, nodes: Map<string, any>, edges: any[], 
     looped.add(from)
     looped.add(to)
   })
-  let step = 0
-  let previous: any
-  const positions = tasks.map(task => {
+  let previous: { id: string; lane: number }
+  const rowHeights: number[] = []
+  const cells = tasks.map(task => {
     const lane = membership.get(task.alias)!
-    if (previous && (lane <= previous.lane || looped.has(task.id) || looped.has(previous.id))) step++
+    if (!previous || lane <= previous.lane || (looped.has(task.id) && looped.has(previous.id))) rowHeights.push(0)
+    const step = rowHeights.length - 1
+    rowHeights[step] = Math.max(rowHeights[step], height(task.node) * 2 + 72)
     previous = { id: task.id, lane }
-    return {
-      id: task.alias,
-      x: (vertical ? lane : step) * cellWidth,
-      y: (vertical ? step : lane) * cellHeight,
-    }
+    return { id: task.alias, lane, step }
   })
-
-  const count = step + 1
-  const span = count * (vertical ? cellHeight : cellWidth)
+  let totalHeight = 0
+  const centers = rowHeights.map(h => {
+    totalHeight += h
+    return totalHeight - h / 2 - rowHeights[0] / 2
+  })
+  const positions = cells.map(({ id, lane, step }) => ({
+    id,
+    x: (vertical ? lane : step) * cellWidth,
+    y: vertical ? centers[step] : lane * cellHeight,
+  }))
+  const count = rowHeights.length
+  const span = vertical ? totalHeight : count * cellWidth
   check(span <= 10000, t('Lane too long. Reduce the steps or split the flow.'))
   const header = vertical ? 64 : Math.max(124, ...lanes.map(lane => lane.label.length * 18 + 32))
   const addNodes = lanes.flatMap(({ label }, index) => {
     const x = (vertical ? index : (count - 1) / 2) * cellWidth
-    const y = (vertical ? (count - 1) / 2 : index) * cellHeight
+    const y = vertical ? (span - rowHeights[0]) / 2 : index * cellHeight
     return [
       {
         id: 'a' + (index * 2), type: 'box', label: '', x, y, behind: true,
@@ -120,7 +126,7 @@ export function arrangeLanes(lanes: any, nodes: Map<string, any>, edges: any[], 
       },
       {
         id: 'a' + (index * 2 + 1), type: 'box', label: label.trim(),
-        x: vertical ? x : -(header + cellWidth) / 2, y: vertical ? -(header + cellHeight) / 2 : y,
+        x: vertical ? x : -(header + cellWidth) / 2, y: vertical ? -(header + rowHeights[0]) / 2 : y,
         boxWidth: vertical ? cellWidth : header, boxHeight: vertical ? header : cellHeight,
         color: '#204FA7', ink: '#FFFFFF', stroke: '#C3D5F1', weight: 1, bold: true, size: 18, font: 'Arial',
       },

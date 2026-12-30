@@ -1,7 +1,7 @@
 import { changeLanguage, t } from './locale.js'
 import { initLibrary } from './library.js'
-import { port, nearest, route, bridges, width, height, graphBounds, labelLines, shapeScale } from './routing.js'
-import { outline, sides, mermaidFlow, valid, shapes, layout, fontSizes, lineWeights } from './graph.js'
+import { port, nearest, route, routeGraph, width, height, graphBounds, labelLines, shapeScale } from './routing.js'
+import { edgePaint, outline, palette, sides, mermaidFlow, valid, shapes, layout, fontSizes, lineWeights } from './graph.js'
 
 const $ = (selector) => document.querySelector(selector)
 const board = $('#board')
@@ -37,12 +37,6 @@ document
   .forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)))
 
 const escapeText = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-const palette = {
-  '#e1edff': '#719df6',
-  '#fff0cc': '#eab352',
-  '#dcf7ed': '#55b998',
-  '#ffe6e0': '#ef9782',
-}
 let doc = { title: t('Untitled flowchart'), nodes: [], edges: [] }
 let version = 0
 const docId = location.pathname.split('/').pop()
@@ -53,7 +47,7 @@ let parentFolder = null,
 let mode = 'select'
 let selection = new Set()
 let grid = true,
-  jump = false,
+  jump = true,
   clipboard = null,
   style = null,
   defaults = {}
@@ -187,14 +181,36 @@ function attributes(item) {
 function lineStyle(item, color) {
   return `stroke="${color}" stroke-width="${item.weight || 1.5}" stroke-dasharray="${item.dash ? '7 4' : 'none'}"`
 }
-function edgeSvg(e, i, r, editing) {
-  const active = editing && edge === i
-  const color = active ? '#087cf0' : e.stroke || '#52657d'
-  return `<g data-edge="${i}">
- <path d="${r.path}" fill="none" ${lineStyle(e, color)} stroke-linejoin="round" marker-end="${e.arrow === 'none' ? 'none' : 'url(#arrow)'}" marker-start="${e.arrow === 'both' ? 'url(#arrow)' : 'none'}"/>
- <path d="${r.path}" fill="none" stroke="transparent" stroke-width="16" vector-effect="non-scaling-stroke"/>
- <text x="${r.center.x}" y="${r.center.y + 5}" stroke="white" stroke-width="6" paint-order="stroke" ${attributes(e)}>${escapeText(e.label)}</text>
- </g>`
+function edgesSvg(graph, routes, editing) {
+  const { lines, markers } = edgePaint(graph.edges, 'edge', editing ? edge : -1)
+  const defs = markers.map(({ id, refX, d, fill, stroke }) =>
+    `<marker id="${id}" viewBox="0 0 10 10" refX="${refX}" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+     <path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/></marker>`).join('')
+  const paths = graph.edges.map((e, i) => {
+    const { color, start, end } = lines[i]
+    const { path } = routes[i]
+    return `<g data-edge="${i}">
+      <path d="${path}" fill="none" ${lineStyle(e, color)} stroke-linejoin="round" marker-end="${end}" marker-start="${start}"/>
+      <path d="${path}" fill="none" stroke="transparent" stroke-width="16" vector-effect="non-scaling-stroke"/>
+    </g>`
+  })
+  const arcs = routes.map((r, i) => {
+    if (!r.arcs) return ''
+    const weight = graph.edges[i].weight || 1.5
+    return `<g fill="none" pointer-events="none">
+      <path d="${r.arcs}" stroke="${graph.canvasColor || '#ffffff'}" stroke-width="${weight + 4}"/>
+      <path d="${r.arcs}" stroke="${lines[i].color}" stroke-width="${weight}"/>
+    </g>`
+  })
+  const labels = graph.edges.map((e, i) => {
+    const { label, center } = routes[i]
+    if (!label) return ''
+    return `<g class="edge-label" data-edge="${i}">
+      <rect x="${label.x}" y="${label.y}" width="${label.width}" height="${label.height}" rx="3" fill="${graph.canvasColor || '#ffffff'}"/>
+      <text x="${center.x}" y="${center.y + (e.size || 15) * 0.34}" ${attributes(e)}>${escapeText(e.label)}</text>
+    </g>`
+  })
+  return `<defs>${defs}</defs>${paths.join('')}${arcs.join('')}${labels.join('')}`
 }
 function ports(n) {
   return sides
@@ -227,12 +243,7 @@ function nodeSvg(n, editing) {
  </g>`
 }
 function paths(graph) {
-  const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
-  const routes = graph.edges.map((e) =>
-    route(nodes.get(e.from), nodes.get(e.to), e, undefined, graph.nodes),
-  )
-  if (jump) bridges(routes)
-  return routes
+  return routeGraph(graph, jump)
 }
 function drawing(editing, graph = doc) {
   const routes = paths(graph)
@@ -248,7 +259,7 @@ function drawing(editing, graph = doc) {
   return `<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>
  <g text-anchor="middle" font-family="Microsoft YaHei,sans-serif">
  ${graph.nodes.filter(n => n.behind).map(n => nodeSvg(n, editing)).join('')}
- ${graph.edges.map((e, i) => edgeSvg(e, i, routes[i], editing)).join('')}
+ <g data-links="">${edgesSvg(graph, routes, editing)}</g>
  ${graph.nodes.filter(n => !n.behind).map((n) => nodeSvg(n, editing)).join('')}
  ${handles}</g>`
 }
@@ -300,7 +311,7 @@ function render() {
     control.disabled =
       !canEdit() || (key === 'color' && edge !== null) || (key === 'route' && edge === null)
     if (control.tagName === 'BUTTON') control.classList.toggle('active', !!item[key])
-    else if (key === 'stroke') control.value = item.stroke || (edge !== null ? '#52657d' : palette[item.color]) || fallback
+    else if (key === 'stroke') control.value = item.stroke || (edge !== null ? '#596d86' : palette[item.color]) || fallback
     else control.value = item[key] ?? fallback
   }
   updatePanels()
@@ -486,7 +497,7 @@ function positionEditor() {
 }
 function edit(item) {
   if (!item || item.locked) return
-  const selector = item.type ? '[data-node="' + item.id + '"]' : '[data-edge="' + doc.edges.indexOf(item) + '"]'
+  const selector = item.type ? '[data-node="' + item.id + '"]' : '.edge-label[data-edge="' + doc.edges.indexOf(item) + '"]'
   editing = { item, selector }
   lastClick = {}
   inline.hidden = false
@@ -661,7 +672,7 @@ board.onpointerdown = (e) => {
   else if (handle) {
     const original = doc.edges[edge],
       reverse = handle === 'p'
-    const r = route(node(original.from), node(original.to), original)
+    const r = paths(doc)[edge]
     drag = {
       kind: 'wire',
       start,
@@ -670,7 +681,7 @@ board.onpointerdown = (e) => {
       fixed: node(reverse ? original.to : original.from),
       side: reverse ? r.end : r.start,
     }
-    board.querySelector('[data-edge="' + edge + '"]').style.opacity = 0.15
+    board.querySelectorAll('[data-edge="' + edge + '"]').forEach(el => el.style.opacity = 0.15)
   } else if (mode === 'link' && chosen() && n && chosen() !== n && !n.locked) {
     const from = chosen().id
     setMode('select')
@@ -746,17 +757,7 @@ function move(e) {
           .querySelector('[data-node="' + item.id + '"]')
           .setAttribute('transform', 'translate(' + item.x + ' ' + item.y + ')')
       }
-      const routes = jump ? paths(doc) : []
-      const nodes = new Map(doc.nodes.map((n) => [n.id, n]))
-      doc.edges.forEach((line, i) => {
-        if (selection.has(line.from) || selection.has(line.to) || jump)
-          board.querySelector('[data-edge="' + i + '"]').outerHTML = edgeSvg(
-            line,
-            i,
-            routes[i] ?? route(nodes.get(line.from), nodes.get(line.to), line, undefined, doc.nodes),
-            true,
-          )
-      })
+      board.querySelector('[data-links]').innerHTML = edgesSvg(doc, paths(doc), true)
       break
     }
   }
@@ -1360,9 +1361,9 @@ function menuGroups(x, y, pos) {
     ),
     sub(
       t('Arrow'),
-      [t('One way'), t('Two way'), t('No arrow')].map((label, i) => [
+      [t('One way'), t('Open arrow'), t('Two way'), t('No arrow')].map((label, i) => [
         label,
-        () => applyStyle({ arrow: ['end', 'both', 'none'][i] }),
+        () => applyStyle({ arrow: ['end', 'open', 'both', 'none'][i] }),
       ]),
       !editable,
     ),
@@ -1752,7 +1753,7 @@ function updatePanels() {
   $('#lineOptions').hidden = edge === null
   const values = {
     ...appearance, boxWidth: width(item) * 2, boxHeight: height(item) * 2,
-    stroke: edge !== null ? '#52657d' : palette[item.color] || appearance.stroke,
+    stroke: edge !== null ? '#596d86' : palette[item.color] || appearance.stroke,
     ...item, fillOpacity: Math.round((item.fillOpacity ?? 1) * 100),
   }
   for (const control of styleControls) {

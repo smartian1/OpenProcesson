@@ -1,5 +1,5 @@
 import { symbols } from './shapes.js'
-import { sides } from './graph.js'
+export const sides = ['top', 'right', 'bottom', 'left']
 
 const dimensions = {
   ...Object.fromEntries(Object.entries(symbols).map(([id, [, w, h]]) => [id, [w, h]])),
@@ -29,13 +29,101 @@ export function shapeScale(n) {
   return `scale(${width(n) / baseWidth(n)} ${height(n) / baseHeight(n)})`
 }
 
-export function graphBounds(graph, padding = 30) {
+export function graphBounds(graph, padding = 30, routes = graph.edges ? routeGraph(graph, false) : []) {
   if (!graph.nodes.length) return { x: -150, y: -90, w: 300, h: 180 }
-  const x = Math.min(...graph.nodes.map(n => n.x - width(n))) - padding
-  const y = Math.min(...graph.nodes.map(n => n.y - height(n))) - padding
-  const w = Math.max(...graph.nodes.map(n => n.x + width(n))) + padding - x
-  const h = Math.max(...graph.nodes.map(n => n.y + height(n))) + padding - y
+  const bounds = graph.nodes.map(n => box(n, width(n) * 2, height(n) * 2))
+  for (const r of routes) {
+    for (const point of r.points) bounds.push(box(point, 0, 0))
+    if (r.label) bounds.push(r.label)
+  }
+  const x = Math.min(...bounds.map(b => b.x)) - padding
+  const y = Math.min(...bounds.map(b => b.y)) - padding
+  const w = Math.max(...bounds.map(b => b.x + b.width)) + padding - x
+  const h = Math.max(...bounds.map(b => b.y + b.height)) + padding - y
   return { x, y, w, h }
+}
+
+// Use the same em estimates in the browser and in the headless PNG renderer.
+export function textWidth(text, size, bold = false) {
+  let units = 0
+  for (const char of text) {
+    if (/[ilI.,:;!'| ]/.test(char)) units += 0.34
+    else if (/[MWmw@]/.test(char)) units += 0.87
+    else if (/[A-Z]/.test(char)) units += 0.69
+    else if (/[ -~]/.test(char)) units += bold ? 0.62 : 0.56
+    else units += 1
+  }
+  return units * size
+}
+
+function textArea(n) {
+  const factor = n.type === 'diamond' ? 0.62 : 1
+  const inset = Math.max(0, width(n) - (n.textPadding ?? 8)) * factor
+  // The lid takes the top third of the cylinder. Its outline scales with the node.
+  const top = n.type === 'db' ? height(n) * 0.67 : 0
+  return { inset, top, available: Math.max(1, inset * 2), lineHeight: (n.size || 15) + 4 }
+}
+
+function wrap(n) {
+  const { available } = textArea(n)
+  const size = n.size || 15
+  return n.label.split('\n').flatMap(line => {
+    const parts = []
+    let current = ''
+    let used = 0
+    // Break between words or Han characters. Split a word only if it cannot
+    // fit even on an empty line.
+    for (const word of line.match(/[!-~]+|./gu) ?? []) {
+      const length = textWidth(word, size, n.bold)
+      if (current && used + length > available) {
+        parts.push(current.trimEnd())
+        current = ''
+        used = 0
+      }
+      if (!current && !word.trim()) continue
+      if (length <= available) {
+        current += word
+        used += length
+        continue
+      }
+      for (const char of word) {
+        const advance = textWidth(char, size, n.bold)
+        if (current && used + advance > available) {
+          parts.push(current)
+          current = ''
+          used = 0
+        }
+        current += char
+        used += advance
+      }
+    }
+    if (current || !parts.length) parts.push(current.trimEnd())
+    return parts
+  })
+}
+
+export function fitLabel(n) {
+  if (!n.label || n.captionInk) return
+  const size = n.size || 15
+  if (!n.boxWidth) {
+    const longest = Math.max(...n.label.split('\n').map(line => textWidth(line, size, n.bold)))
+    const desired = Math.min(280, Math.ceil(longest + 2 * (n.textPadding ?? 8)))
+    if (desired > width(n) * 2) n.boxWidth = desired
+  }
+  if (!n.boxHeight) {
+    const { lineHeight } = textArea(n)
+    const needed = wrap(n).length * lineHeight + 10
+    const h = Math.ceil(needed / (n.type === 'db' ? 0.665 : 1))
+    if (h > height(n) * 2) n.boxHeight = Math.min(h, 10000)
+  }
+}
+
+function ellipsis(text, available, style) {
+  const chars = Array.from(text.trimEnd())
+  const size = style.size || 15
+  let used = textWidth(text, size, style.bold) + size
+  while (chars.length && used > available) used -= textWidth(chars.pop(), size, style.bold)
+  return chars.join('').trimEnd() + '…'
 }
 
 export function labelLines(n) {
@@ -43,39 +131,27 @@ export function labelLines(n) {
   const caption = n.captionInk && n.label.includes('\n')
     ? { ...n, size: Math.min(18, Math.max(12, size - 2)), ink: n.captionInk, bold: false }
     : null
-  const factor = n.type === 'diamond' ? 0.62 : 1
-  const available = (width(n) - (n.textPadding ?? 8)) * 2 * factor
-  const max = fontSize => Math.max(2, Math.floor(available / fontSize))
-  const lines = n.label.split('\n').flatMap((line, i) => {
-    const fontSize = caption && i ? caption.size : size
-    if (/^[ -~–—‘’“”·]+$/.test(line)) {
-      // Latin text is narrower than a CJK cell. Prefer wrapping at a word boundary.
-      const limit = Math.max(2, Math.floor(available / (fontSize * (n.bold ? 0.62 : 0.56))))
-      const parts = []
-      while (line.length > limit) {
-        const space = line.lastIndexOf(' ', limit)
-        const cut = space > 0 ? space : limit
-        parts.push(line.slice(0, cut))
-        line = line.slice(cut).trimStart()
-      }
-      return [...parts, line]
-    }
-    return line.match(new RegExp('.{1,' + max(fontSize) + '}', 'gu')) || ['']
-  })
-  if (lines.length > 2) lines[1] = lines[1].slice(0, max(caption?.size ?? size) - 1) + '…'
+  const { inset, top, available, lineHeight } = textArea(n)
+  const limit = caption ? 2 : Math.max(1, Math.floor((height(n) * 2 - top - 4) / lineHeight))
+  const lines = caption ? n.label.split('\n') : wrap(n)
+  const visible = lines.slice(0, limit)
   const align = n.textAlign || 'center'
-  const inset = Math.max(0, width(n) - (n.textPadding ?? 9)) * factor
-  const gap = Math.max(0, height(n) - (lines.length > 1 ? size + 2 : size / 2) - (n.textPadding ?? 5))
+  const block = (visible.length - 1) * lineHeight + size
+  const gap = Math.max(0, height(n) - (top + block) / 2 - (n.textPadding ?? 5))
   const offset = n.verticalAlign === 'top' ? -gap : n.verticalAlign === 'bottom' ? gap : 0
-  const baseline = caption ? [-16 + 0.34 * size, 17 + 0.34 * caption.size]
-    : [(lines.length > 1 ? -0.27 : 0.34) * size, 0.73 * size + 3]
-  return lines.slice(0, 2).map((text, i) => ({
-    text,
-    style: caption && i ? caption : n,
-    anchor: align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle',
-    x: align === 'left' ? -inset : align === 'right' ? inset : 0,
-    y: offset + baseline[i],
-  }))
+  return visible.map((text, i) => {
+    const style = caption && i ? caption : n
+    const overflow = (i === limit - 1 && lines.length > limit) ||
+      (caption && textWidth(text, style.size || 15, style.bold) > available)
+    const center = caption ? (i ? 17 : -16) : top / 2 + (i - (visible.length - 1) / 2) * lineHeight
+    return {
+      text: overflow ? ellipsis(text, available, style) : text,
+      style,
+      anchor: align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle',
+      x: align === 'left' ? -inset : align === 'right' ? inset : 0,
+      y: offset + center + 0.34 * (style.size || 15),
+    }
+  })
 }
 const vectors = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] }
 // shift slides the port along a straight side, so parallel lines need not share
@@ -85,11 +161,16 @@ export function port(n, side, offset = 0, shift = 0) {
   let w = width(n)
   if (['triangle', 'merge'].includes(n.type)) w /= 2
   if (n.type === 'manual') w *= 74 / 85
-  const limit = ['rect', 'box'].includes(n.type) ? Math.max(0, (dx ? height(n) : w) - 16) : 0
+  let limit = 0
+  if (['rect', 'box'].includes(n.type)) limit = Math.max(0, (dx ? height(n) : w) - 16)
+  if (!dx && n.type === 'pill') limit = Math.max(0, w - height(n))
+  if (!dx && n.type === 'db') limit = w * 0.72
   const slide = Math.max(-limit, Math.min(limit, shift))
+  // Follow the elliptical rim when several arrows enter a database.
+  const rim = n.type === 'db' && !dx ? height(n) * 0.34 * (1 - Math.sqrt(1 - (slide / w) ** 2)) : 0
   return {
     x: n.x + dx * (w + offset) + (dx ? 0 : slide),
-    y: n.y + dy * (height(n) + offset) + (dx ? slide : 0),
+    y: n.y + dy * (height(n) - rim + offset) + (dx ? slide : 0),
   }
 }
 export function nearest(n, p) {
@@ -124,32 +205,53 @@ function cuts(a, b, n) {
     Math.max(a.y, b.y) > n.y - h
   )
 }
+// Framed layers are passable except for the heading in their top-left corner.
+function frameTitle(n) {
+  if (!n.behind || !n.label || n.textAlign !== 'left' || n.verticalAlign !== 'top') return
+  const size = n.size || 15
+  const padding = n.textPadding ?? 8
+  const w = Math.min(2 * width(n), textWidth(n.label, size, n.bold) + padding * 2)
+  const h = size + padding + 6
+  return { x: n.x - width(n) + w / 2, y: n.y - height(n) + h / 2, boxWidth: w, boxHeight: h }
+}
+
 function orthogonal(a, b, start, end, p, q, obstacles, edge) {
   const u = port(a, start, 22, edge.startOffset),
     v = b ? port(b, end, 22, edge.endOffset) : q
   const xs = [(u.x + v.x) / 2, u.x, v.x],
     ys = [(u.y + v.y) / 2, u.y, v.y]
   if (b) {
-    xs.push(Math.min(a.x - width(a), b.x - width(b)) - 20, Math.max(a.x + width(a), b.x + width(b)) + 20)
     ys.push(
       Math.min(a.y - height(a), b.y - height(b)) - 20,
       Math.max(a.y + height(a), b.y + height(b)) + 20,
     )
   }
-  // Limit collision checks to objects near the span of the connection.
+  // A band wholly between the endpoints is an obstacle, even when drawn
+  // behind its children. A frame containing either endpoint is passable.
   const nearby = obstacles.filter(
     (n) =>
-      !n.behind && n !== a &&
-      n !== b &&
-      n.x > Math.min(p.x, q.x) - 200 &&
-      n.x < Math.max(p.x, q.x) + 200 &&
-      n.y > Math.min(p.y, q.y) - 110 &&
-      n.y < Math.max(p.y, q.y) + 110,
+      n !== a && n !== b &&
+      (!n.behind || (n.y - height(n) > Math.min(p.y, q.y) && n.y + height(n) < Math.max(p.y, q.y))) &&
+      n.x + width(n) > Math.min(p.x, q.x) - 200 &&
+      n.x - width(n) < Math.max(p.x, q.x) + 200 &&
+      n.y + height(n) > Math.min(p.y, q.y) - 110 &&
+      n.y - height(n) < Math.max(p.y, q.y) + 110,
   )
+  const margin = nearby.some(n => n.behind) ? 48 : 20
+  for (const n of obstacles) {
+    if (n === a || n === b || !n.behind) continue
+    const title = frameTitle(n)
+    if (title && title.y + height(title) >= Math.min(p.y, q.y) && title.y - height(title) <= Math.max(p.y, q.y)) {
+      nearby.push(title)
+    }
+  }
+  if (b) {
+    xs.push(Math.min(a.x - width(a), b.x - width(b)) - margin, Math.max(a.x + width(a), b.x + width(b)) + margin)
+  }
   if (nearby.length) {
     xs.push(
-      Math.min(...nearby.map((n) => n.x - width(n))) - 18,
-      Math.max(...nearby.map((n) => n.x + width(n))) + 18,
+      Math.min(...nearby.map((n) => n.x - width(n))) - margin,
+      Math.max(...nearby.map((n) => n.x + width(n))) + margin,
     )
     ys.push(
       Math.min(...nearby.map((n) => n.y - height(n))) - 18,
@@ -187,7 +289,7 @@ function orthogonal(a, b, start, end, p, q, obstacles, edge) {
   return best
 }
 const xy = (p) => p.x + ' ' + p.y
-export function route(a, b, edge, cursor, obstacles = []) {
+export function route(a, b, edge, cursor, obstacles = [], trackY) {
   const vertical = b && Math.abs(b.y - a.y) > height(a) + height(b) + 14
   const start = edge.start ?? (vertical ? (b.y > a.y ? 'bottom' : 'top') : b.x > a.x ? 'right' : 'left')
   const end = edge.end ?? (vertical ? (b.y > a.y ? 'top' : 'bottom') : b?.x > a.x ? 'left' : 'right')
@@ -211,7 +313,13 @@ export function route(a, b, edge, cursor, obstacles = []) {
     center = { x: (p.x + 3 * u.x + 3 * v.x + q.x) / 8, y: (p.y + 3 * u.y + 3 * v.y + q.y) / 8 }
   } else {
     if (edge.route !== 'straight') {
-      points = orthogonal(a, b, start, end, p, q, obstacles, edge)
+      if (trackY !== undefined) {
+        points = simplify([p, { x: p.x, y: trackY }, { x: q.x, y: trackY }, q])
+      }
+      if (trackY === undefined || obstacles.some(n => !n.behind && n !== a && n !== b &&
+        points.some((t, i) => i && cuts(points[i - 1], t, n)))) {
+        points = orthogonal(a, b, start, end, p, q, obstacles, edge)
+      }
       const i = Math.floor((points.length - 1) / 2)
       const s = points[i],
         t = points[i + 1] ?? s
@@ -220,6 +328,178 @@ export function route(a, b, edge, cursor, obstacles = []) {
     path = 'M' + points.map(xy).join('L')
   }
   return { p, q, points, path, center, start, end }
+}
+
+function spread(group, source) {
+  const buckets = new Map()
+  for (const link of group) {
+    const node = source ? link.a : link.b
+    if (!buckets.has(node)) buckets.set(node, [])
+    buckets.get(node).push(link)
+  }
+  const other = link => source ? link.b.x : link.a.x
+  for (const [node, links] of buckets) {
+    if (links.length < 2) continue
+    links.sort((a, b) => other(a) - other(b))
+    const step = Math.min(32, Math.max(0, width(node) * 2 - 36) / (links.length - 1))
+    for (const [i, link] of links.entries()) {
+      link.ends[source ? 'startOffset' : 'endOffset'] = (i - (links.length - 1) / 2) * step
+    }
+  }
+}
+
+// Non-overlapping spans can reuse one track. Order parallel turns from the
+// outside in so that lines with the same direction need fewer crossings.
+function distribute(group) {
+  if (group.length < 2) return
+  spread(group, true)
+  spread(group, false)
+  const down = group[0].a.y < group[0].b.y
+  const spans = group.map(link => {
+    const p = port(link.a, down ? 'bottom' : 'top', 0, link.ends.startOffset)
+    const q = port(link.b, down ? 'top' : 'bottom', 0, link.ends.endOffset)
+    return { link, p, q, left: Math.min(p.x, q.x), right: Math.max(p.x, q.x) }
+  })
+  const start = Math.max(...spans.map(s => down ? s.p.y : -s.p.y))
+  const end = Math.min(...spans.map(s => down ? s.q.y : -s.q.y))
+  if (end - start < 44) return
+  const tracks = []
+  spans.sort((a, b) => Math.sign(a.q.x - a.p.x) - Math.sign(b.q.x - b.p.x) ||
+    (a.p.x - b.p.x) * Math.sign(a.p.x - a.q.x))
+  for (const span of spans) {
+    if (span.left === span.right) continue
+    let track = tracks.find(row => row.every(s => s.right <= span.left || span.right <= s.left))
+    if (!track) {
+      track = []
+      tracks.push(track)
+    }
+    track.push(span)
+  }
+  const step = Math.min(36, (end - start - 44) / Math.max(1, tracks.length - 1))
+  tracks.forEach((track, i) => {
+    const y = (start + end) / 2 + (i - (tracks.length - 1) / 2) * step
+    for (const { link } of track) link.trackY = down ? y : -y
+  })
+}
+
+function automaticRoutes(links) {
+  const outgoing = new Map()
+  for (const link of links) {
+    if (!outgoing.has(link.a)) outgoing.set(link.a, [])
+    outgoing.get(link.a).push(link)
+  }
+  // Only edges closing a cycle take the side route. A bottom-up flow and a
+  // manually routed connector keep their direction and chosen ports.
+  const visited = new Set()
+  const active = new Set()
+  const groups = new Map()
+  function visit(a) {
+    if (visited.has(a)) return
+    visited.add(a)
+    active.add(a)
+    for (const link of outgoing.get(a) ?? []) {
+      const { b, edge } = link
+      const automatic = (!edge.route || edge.route === 'elbow') && !edge.start && !edge.end &&
+        edge.startOffset === undefined && edge.endOffset === undefined && edge.arrow !== 'none'
+      const vertical = Math.abs(a.y - b.y) > height(a) + height(b) + 14
+      if (automatic && active.has(b)) {
+        const side = vertical ? (a.x <= b.x ? 'left' : 'right') : (a.y <= b.y ? 'top' : 'bottom')
+        link.ends = { start: side, end: side }
+      } else if (automatic && vertical) {
+        const key = a.y + ':' + b.y
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push(link)
+      }
+      visit(b)
+    }
+    active.delete(a)
+  }
+  for (const node of outgoing.keys()) visit(node)
+  for (const group of groups.values()) distribute(group)
+}
+
+function box(center, width, height) {
+  return { x: center.x - width / 2, y: center.y - height / 2, width, height }
+}
+
+function overlaps(a, b, gap) {
+  return a.x < b.x + b.width + gap && b.x < a.x + a.width + gap &&
+    a.y < b.y + b.height + gap && b.y < a.y + a.height + gap
+}
+
+function placeLabels(graph, routes) {
+  const occupied = []
+  for (const node of graph.nodes) {
+    const obstacle = node.behind ? frameTitle(node) : node
+    if (obstacle) occupied.push(box(obstacle, width(obstacle) * 2, height(obstacle) * 2))
+  }
+  const segments = []
+  const labels = []
+  for (const [index, r] of routes.entries()) {
+    const edge = graph.edges[index]
+    const parts = []
+    for (let i = 1; i < r.points.length; i++) {
+      const a = r.points[i - 1], b = r.points[i]
+      const segment = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
+        width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y), route: r }
+      parts.push(segment)
+      if ((!segment.width || !segment.height) && edge.arrow !== 'none') segments.push(segment)
+    }
+    if (edge.label) labels.push({ r, edge, parts })
+  }
+
+  // Straight links have fewer choices. Reserve their captions before looking
+  // for free space along the elbows of longer routes.
+  labels.sort((a, b) => a.parts.length - b.parts.length)
+  for (const { r, edge, parts } of labels) {
+    const size = edge.size || 15
+    const w = Math.ceil(textWidth(edge.label, size, edge.bold)) + 12
+    const h = size + 6
+    let best = Infinity
+    function consider(center, penalty) {
+      const candidate = box(center, w, h)
+      if (occupied.some(b => overlaps(candidate, b, 4))) penalty += 10000
+      if (segments.some(s => s.route !== r && overlaps(candidate, s, 5))) penalty += 1000
+      if (penalty < best) {
+        best = penalty
+        r.center = center
+        r.label = candidate
+      }
+    }
+    if (edge.verticalAlign === 'top' && r.p.y === r.q.y) {
+      consider({ x: r.center.x, y: r.center.y - h / 2 - 5 }, 0)
+    } else if (!parts.length || r.path.includes('C') || (edge.route === 'straight' && r.p.x !== r.q.x && r.p.y !== r.q.y)) {
+      consider(r.center, 0)
+    } else {
+      for (const part of parts) {
+        const flat = part.height === 0
+        const room = flat ? part.width - w : part.height - h
+        const penalty = Math.max(0, 32 - room) * 4 + (flat ? 0 : 2)
+        const length = flat ? part.width : part.height
+        const half = (flat ? w : h) / 2
+        const inset = (half + 10) / length
+        for (const ratio of [0.5, 0.33, 0.67, 0.2, 0.8, inset, 1 - inset]) {
+          if (ratio !== 0.5 && (ratio < inset || ratio > 1 - inset)) continue
+          consider({ x: part.x + part.width * ratio, y: part.y + part.height * ratio },
+            penalty + Math.abs(0.5 - ratio) * 10)
+          if (best <= penalty) break
+        }
+        if (best === 0) break
+      }
+    }
+    occupied.push(r.label)
+  }
+}
+
+export function routeGraph(graph, jumps = true) {
+  const nodes = new Map(graph.nodes.map(n => [n.id, n]))
+  const links = graph.edges.map(edge => ({ a: nodes.get(edge.from), b: nodes.get(edge.to), edge, ends: {} }))
+  automaticRoutes(links)
+  const routes = links.map(({ a, b, edge, ends, trackY }) =>
+    route(a, b, { ...edge, ...ends }, undefined, graph.nodes, trackY))
+  placeLabels(graph, routes)
+  if (jumps) bridges(routes.filter((_, i) => graph.edges[i].route !== 'straight' || graph.edges[i].arrow !== 'none'))
+  return routes
 }
 
 // Draw a small arc where a horizontal segment crosses a vertical one.
@@ -231,9 +511,14 @@ export function bridges(routes) {
         b = points[i]
       if (a.x === b.x) vertical.push({ x: a.x, min: Math.min(a.y, b.y), max: Math.max(a.y, b.y) })
     }
+  // Dense graphs can have quadratically many intersections. Bound the extra
+  // SVG geometry and fall back to the original tracks as a single batch.
+  let remaining = 10000
+  const bridged = []
   for (const r of routes) {
     if (r.points.length === 2 && r.path.includes('C')) continue
     let d = 'M' + xy(r.points[0])
+    let arcs = ''
     for (let i = 1; i < r.points.length; i++) {
       const a = r.points[i - 1],
         b = r.points[i]
@@ -247,12 +532,21 @@ export function bridges(routes) {
         let last = a.x
         for (const { x } of hits) {
           if (Math.abs(x - last) < 10) continue
-          d += 'H' + (x - dir * 5) + 'q' + dir * 5 + ' -10 ' + dir * 10 + ' 0'
+          if (--remaining < 0) return
+          const start = x - dir * 5
+          const bend = 'q' + dir * 5 + ' -10 ' + dir * 10 + ' 0'
+          d += 'H' + start + bend
+          // Paint each hop above both paths, including gaps in dashed lines.
+          arcs += 'M' + start + ' ' + a.y + bend
           last = x
         }
       }
       d += 'L' + xy(b)
     }
-    r.path = d
+    if (arcs) bridged.push({ r, path: d, arcs })
+  }
+  for (const { r, path, arcs } of bridged) {
+    r.path = path
+    r.arcs = arcs
   }
 }

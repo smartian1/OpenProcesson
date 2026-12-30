@@ -70,11 +70,11 @@ export function buildSequence(input, limit = 100) {
     const constraint = { left, width, isMessage }
     columns[right].constraints.push(constraint)
     if (isMessage) {
-      requireSequence(step.style === undefined || step.style === 'solid' || step.style === 'dash',
+      requireSequence(step.style === undefined || ['solid', 'dash', 'async'].includes(step.style),
         field + t(' has an invalid message style'))
       nodeCount++
       requireSequence(nodeCount <= budget, tooMany)
-      return { kind, from, to, label, dash: step.style === 'dash' }
+      return { kind, from, to, label, style: step.style }
     }
     return { kind, left, right, label }
   })
@@ -101,7 +101,6 @@ export function buildSequence(input, limit = 100) {
     nodes.push({ id, type, label, x, y, boxWidth, boxHeight, color: '#FFFFFF', font: 'Arial', ...style })
     return id
   }
-  // A 2×2 transparent endpoint sits entirely under the editor's port handles.
   function activation(x, y) {
     return shape('box', '', x, y, 10, 26, { color: '#DCE8FC', stroke: '#8DADE6', weight: 1 })
   }
@@ -113,9 +112,12 @@ export function buildSequence(input, limit = 100) {
   let top = 108
   for (const row of rows) {
     if (row.kind === 'message') {
-      const y = top + 17
+      const y = top + 30
+      const asynchronous = row.style === 'async'
       edges.push({ from: activation(columns[row.from].x, y), to: activation(columns[row.to].x, y), label: row.label,
-        route: 'straight', arrow: 'end', dash: row.dash, stroke: '#295DC4', ink: '#1D458B', weight: 2, size: stepSize, font: 'Arial' })
+        route: 'straight', arrow: asynchronous ? 'open' : 'end', dash: row.style === 'dash', verticalAlign: 'top',
+        stroke: asynchronous ? '#067B60' : '#295DC4', ink: asynchronous ? '#067B60' : '#1D458B',
+        weight: 2, size: stepSize, font: 'Arial' })
       top += 48
       continue
     }
@@ -129,7 +131,7 @@ export function buildSequence(input, limit = 100) {
       const right = end.x + end.halfWidth
       requireSequence(right - left <= 10000, t('Phase banner too wide. Shorten the span or text.'))
       shape('note', row.label, (left + right) / 2, top + h / 2, right - left, h,
-        { ...noteStyle, bold: true, color: '#FFF1D2' })
+        { ...noteStyle, bold: true, color: '#E8F0FF', stroke: '#B3C9EE', ink: '#184D9C' })
     }
     top += h + 8
   }

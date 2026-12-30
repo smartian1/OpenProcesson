@@ -349,6 +349,7 @@ export default {
   "Line color": "线条颜色",
   "Arrow": "箭头",
   "End arrow": "单向箭头",
+  "Open arrow": "开放箭头",
   "Both ends": "双向箭头",
   "No arrow": "无箭头",
   "Manage shapes": "图形管理",

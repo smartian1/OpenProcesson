@@ -352,7 +352,10 @@ export function drawingDocument(graph: any, limit: number) {
     valid(doc) && doc.nodes.length > 0 && doc.nodes.length <= limit,
     t('Invalid diagram structure or size'),
   )
-  if (!positioned) layout(doc)
+  if (!positioned) {
+    layout(doc)
+    check(valid(doc), t('Invalid diagram structure or size'))
+  }
   return doc
 }
 

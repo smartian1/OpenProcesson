@@ -10,7 +10,7 @@ import { arrangeLanes, buildSwimlane } from './swimlanes.js'
 const common = ['label', 'stroke', 'weight', 'dash', 'ink', 'font', 'size', 'bold', 'italic', 'underline']
 export const nodeKeys = [...common, 'x', 'y', 'type', 'color', 'fillOpacity', 'boxWidth', 'boxHeight',
   'textAlign', 'verticalAlign', 'behind', 'captionInk', 'textPadding']
-export const edgeKeys = [...common, 'route', 'arrow', 'startOffset', 'endOffset']
+export const edgeKeys = [...common, 'route', 'arrow', 'startOffset', 'endOffset', 'verticalAlign']
 export const newEdgeKeys = [...edgeKeys, 'start', 'end']
 export const fields = (item: any, keys: string[]) =>
   Object.fromEntries(keys.filter(k => Object.hasOwn(item, k)).map(k => [k, item[k]]))
@@ -64,9 +64,9 @@ Use original ids in nodes and edges to update existing elements. deleteNodes and
 New nodes must go in addNodes with temporary ids such as a1 and a2. To reconnect an edge, delete it and add a replacement. Avoid duplicating existing items.
 Limit selection edits to the selected shapes and their internal connectors. Never delete nodes with boundary set to true. For a single selected connector edit only that connector.
 Node fields are ${nodeKeys.join(',')}. Edge fields are ${edgeKeys.join(',')}. Use #rrggbb for color (fill), ink (text), captionInk (second line), and stroke.
-Allowed weight values are ${lineWeights.join(',')}. Allowed size values are ${fontSizes.join(',')}. Fonts are Microsoft YaHei, SimSun, Arial or monospace. Routes are elbow, straight, curve or brace. Arrows are end, both or none.
+Allowed weight values are ${lineWeights.join(',')}. Allowed size values are ${fontSizes.join(',')}. Fonts are Microsoft YaHei, SimSun, Arial or monospace. Routes are elbow, straight, curve or brace. Arrows are end, open, both or none.
 Use booleans for behind, dash, bold, italic and underline. Use 0 to 1 for fillOpacity and 2 to 10000 for dimensions. Limit labels to 300 characters on nodes and 100 on edges.
-For rect and box only, startOffset and endOffset shift ports from the edge midpoint, positive rightward or downward. Both default to 0.
+For rect and box, startOffset and endOffset shift ports from the edge midpoint, positive rightward or downward. Pill and db support shifts on top and bottom. Omit offsets for automatic placement.
 Use left, center or right for textAlign and top, middle or bottom for verticalAlign. Coordinates mark centers with x increasing right and y down. Default spacing is 240 horizontally and 132 vertically. Preserve positions, sizes, colors and links unless asked to change them.
 Available shapes are ${Object.keys(shapes).filter(type => type !== 'image').join(',')}. For flows use pill for endpoints, rect for actions and diamond for decisions. Use box and text for layered architecture.
 Draw on an empty canvas when requested. If a broad topic and “process” leave the perspective unclear, ask in reply whether to show user actions, role handoffs or system messages. Wait for the answer. Draw directly when steps, roles, a diagram type or a standard protocol are specified.`
