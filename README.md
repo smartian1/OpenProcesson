@@ -109,9 +109,11 @@ With the assistant enabled, start a blank diagram and describe the handoffs.
 
 ## Manage and reuse diagrams
 
-Search for text inside a diagram even if you forget its file name. For example, search for `Reserve stock` and double-click the matching checkout diagram to jump to that step. Search also covers file names, connector labels, notes, and comments.
+Click a file to open it in a new tab. Click a folder to browse it in the current tab.
 
-- Organize projects in folders and add frequent diagrams to **Favorites**. Select several files to **move or copy them together**.
+Search for text inside a diagram even if you forget its file name. For example, search for `Reserve stock` and click the matching checkout diagram to jump to that step. Search also covers file names, connector labels, notes, and comments.
+
+- Organize projects in folders and add frequent diagrams to **Favorites**. Use the checkboxes in **My files** to **move or copy several files together**.
 - Right-click a file and select **Save as template**. Reuse it under **New from template → My templates**.
 - Open **Version history** from the file menu to restore a snapshot. Recover deleted files from **Trash**.
 

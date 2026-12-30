@@ -144,14 +144,16 @@ function Workspace() {
     }
     document.title = tabs[section][0] + ' · OpenProcesson'
   }, [])
-  function open(f: any) {
+  function open(f: any, target: '_self' | '_blank' = '_self') {
     if (trash) return
-    if (f.kind === 'template')
+    if (f.kind === 'template' && target === '_self')
       return api('docs/' + f.id)
         .then((d) => create(d.doc))
         .catch(report)
-    location.href =
+    const url =
       f.kind === 'folder' ? folderUrl(f.id) : '/editor/' + f.id + (f.node ? '#node=' + f.node : '')
+    if (target === '_blank') window.open(url, target, 'noopener')
+    else location.href = url
   }
   function dialogFor(name: string, items: any[] = [], text = '') {
     target(items)
@@ -181,8 +183,7 @@ function Workspace() {
       case 'open':
         return open(f)
       case 'newtab':
-        window.open('/editor/' + f.id, '_blank', 'noopener')
-        return
+        return open(f, '_blank')
       case 'rename':
         return dialogFor('Rename', items, f.name)
       case 'move':
@@ -310,18 +311,19 @@ function Workspace() {
               report(Error(t('Select files from the workspace')))
             }
           }}
-          onClick={(e) => choose(e, f)}
+          onClick={(e) => {
+            // Dropdown menu clicks bubble through React portals outside the card.
+            if (!e.currentTarget.contains(e.target as Node)) return
+            if (trash || f.kind === 'template' || e.ctrlKey || e.metaKey || e.shiftKey) return choose(e, f)
+            if (e.detail <= 1) open(f, folder ? '_self' : '_blank')
+          }}
           onContextMenu={() => {
             if (!checked) select([f.id])
           }}
-          onDoubleClick={() => open(f)}
+          onDoubleClick={f.kind === 'template' ? () => open(f) : undefined}
         >
           {fileSelection && f.kind === 'doc' && (
-            <span
-              className="file-checkbox"
-              onClick={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
+            <span className="file-checkbox" onClick={(e) => e.stopPropagation()}>
               <Checkbox aria-label={t('Select {0}', f.name)} checked={checked} onChange={() => toggleFile(f.id)} />
             </span>
           )}
