@@ -308,6 +308,11 @@ export const outlines = {
 }
 
 export function outline(node) {
+  if (node.type === 'firewall' && node.label) {
+    // A clear centre course keeps the bricks visible around the caption.
+    return '<path d="M-70 -42H70V42H-70ZM-70 -27H70M-70 -12H70M-70 12H70M-70 27H70' +
+      'M-35 -42V-27M35 -42V-27M0 -27V-12M0 12V27M-35 27V42M35 27V42"/>'
+  }
   if (node.type === 'box' && (node.boxWidth || node.boxHeight)) {
     const w = Number(node.boxWidth ?? 170)
     const h = Number(node.boxHeight ?? 58)

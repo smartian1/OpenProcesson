@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Preview } from '../public/preview.tsx'
-import { routeGraph, textWidth, graphBounds, width, height } from '../public/routing.js'
+import { routeGraph, textWidth, graphBounds, width, height, labelLines, iconLabelBox } from '../public/routing.js'
 import { valid } from '../public/graph.js'
 import { buildArchitecture } from '../server/architecture.js'
 import { buildSequence } from '../server/sequence.js'
@@ -184,4 +184,20 @@ test('Use readable default paint on dark boards, including markers, and respect 
   assert.match(custom, /fill="#FFFFEE"[^>]*>Dark</)
   assert.match(custom, /stroke="#DDCC88"/)
   assert.equal(custom.match(/fill="#FF9900"/g).length, 2)
+})
+
+test('Keep icon captions clear of detail strokes and use the canvas on transparent symbols', () => {
+  const person = { id: 'visitor', label: '访客', type: 'person', x: 0, y: 0, color: '#E3EDFF' }
+  const router = { ...person, id: 'gw', type: 'router', label: '核心路由', x: 240 }
+  const wall = { ...person, id: 'fw', type: 'firewall', label: '边界防火墙', x: 480 }
+  const actor = { ...person, id: 'actor', type: 'actor', x: 720, textAlign: 'left', fillOpacity: 0 }
+  const doc = { title: 'Access', canvasColor: '#182B44', nodes: [person, router, wall, actor], edges: [] }
+  const svg = preview(doc)
+  assert.ok(iconLabelBox(person, labelLines(person)).y > 0)
+  const plate = iconLabelBox(router, labelLines(router))
+  assert.ok(plate.y > -15 && plate.y + plate.height < 10)
+  assert.match(svg, /M-70 -12H70M-70 12H70/)
+  assert.match(svg, /<rect x="-28"[^>]*fill="#182B44"/)
+  assert.equal(svg.match(/rx="3"/g).length, 4)
+  assert.equal(iconLabelBox({ ...wall, label: '' }, []), undefined)
 })

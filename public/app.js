@@ -1,6 +1,6 @@
 import { changeLanguage, t } from './locale.js'
 import { initLibrary } from './library.js'
-import { port, nearest, route, routeGraph, width, height, graphBounds, labelLines, shapeScale } from './routing.js'
+import { port, nearest, route, routeGraph, width, height, graphBounds, labelLines, iconLabelBox, shapeScale } from './routing.js'
 import { edgePaint, itemPaint, outline, sides, mermaidFlow, valid, shapes, layout, fontSizes, lineWeights } from './graph.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -223,7 +223,10 @@ function ports(n) {
 function nodeSvg(n, editing, canvasColor) {
   const paint = itemPaint(n, canvasColor)
   const active = editing && selection.has(n.id)
-  const text = labelLines(n)
+  const lines = labelLines(n)
+  const box = iconLabelBox(n, lines, canvasColor)
+  const backing = box ? `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" fill="${box.fill}" rx="3"/>` : ''
+  const text = lines
     .map(({ text, x, y, anchor, style }) => `<text x="${x}" text-anchor="${anchor}" y="${y}" ${attributes(style, paint.ink)}>${escapeText(text)}</text>`)
     .join('')
   const w = width(n) + 5,
@@ -237,7 +240,7 @@ function nodeSvg(n, editing, canvasColor) {
       : outline(n)
   return `<g data-node="${n.id}" class="${active ? 'selected' : ''}" transform="translate(${n.x} ${n.y})">
  <title>${escapeText([n.label, n.note, n.comment, n.url].filter(Boolean).join('\n'))}</title>
- <g transform="${shapeScale(n)}" fill-opacity="${n.fillOpacity ?? 1}" fill="${n.color}" ${lineStyle(n, paint.stroke)}>${shape}</g>${text}
+ <g transform="${shapeScale(n)}" fill-opacity="${n.fillOpacity ?? 1}" fill="${n.color}" ${lineStyle(n, paint.stroke)}>${shape}</g>${backing}${text}
  ${active ? `<rect x="${-w}" y="${-h}" width="${w * 2}" height="${h * 2}" fill="none" stroke="#087cf0" vector-effect="non-scaling-stroke"/>` : ''}
  ${editing && marks ? `<text font-size="11" fill="#087cf0" x="${w}" y="${-h - 4}">${marks}</text>` : ''}
  ${editing && !n.locked ? `<g class="ports">${ports({ ...n, x: 0, y: 0 })}</g>` : ''}

@@ -154,7 +154,11 @@ export function labelLines(n) {
   const align = n.textAlign || 'center'
   const block = (visible.length - 1) * lineHeight + size
   const gap = Math.max(0, height(n) - (top + block) / 2 - (n.textPadding ?? 5))
-  const offset = n.verticalAlign === 'top' ? -gap : n.verticalAlign === 'bottom' ? gap : 0
+  let offset = n.verticalAlign === 'top' ? -gap : n.verticalAlign === 'bottom' ? gap : 0
+  if (visible.length === 1 && (!n.verticalAlign || n.verticalAlign === 'middle')) {
+    if (n.type === 'person') offset = Math.min(gap, height(n) / 2)
+    if (n.type === 'router') offset = -Math.min(gap, height(n) / 14)
+  }
   return visible.map((text, i) => {
     const style = caption && i ? caption : n
     const overflow = (i === limit - 1 && lines.length > limit) ||
@@ -169,24 +173,62 @@ export function labelLines(n) {
     }
   })
 }
+
+const deviceBoxes = ['server', 'firewall', 'switch', 'balance', 'rack', 'gatewayCloud']
+const detailedIcons = new Set([...deviceBoxes, 'actor', 'person', 'lock', 'monitor', 'router'])
+
+// Keep the label inside the existing node. A small opaque backing clears
+// internal strokes even after resizing, wrapping or changing alignment.
+export function iconLabelBox(n, lines, canvasColor = '#ffffff') {
+  if (!n.label || !lines.length || !detailedIcons.has(n.type)) return
+  const first = lines[0], last = lines.at(-1)
+  const w = Math.max(...lines.map(({ text, style }) => textWidth(text, style.size || 15, style.bold)))
+  const left = first.x - (first.anchor === 'start' ? 0 : first.anchor === 'end' ? w : w / 2)
+  // labelLines places each baseline 0.34 em below its line centre.
+  const top = first.y - (first.style.size || 15) * 0.84
+  const bottom = last.y + (last.style.size || 15) * 0.16
+  return {
+    x: left - 4, y: top - 2, width: w + 8, height: bottom - top + 4,
+    fill: n.fillOpacity < 0.5 ? canvasColor : n.color,
+  }
+}
+
 const vectors = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] }
-// shift slides the port along a straight side, so parallel lines need not share
-// its midpoint. Other outlines only touch their bounding box at the midpoint.
+
+// Limit sliding to the part of the outline that actually has a straight side.
+function portLimit(n, side) {
+  const [dx] = vectors[side]
+  const w = width(n)
+  if (deviceBoxes.includes(n.type)) return (dx ? height(n) : w) * 0.8
+  if (n.type === 'router') return dx ? height(n) * 18 / 35 : w * 0.65
+  if (n.type === 'db') return dx ? height(n) * 0.6 : w * 0.72
+  if (['rect', 'box'].includes(n.type)) return Math.max(0, (dx ? height(n) : w) - 16)
+  if (!dx && ['hex', 'sub'].includes(n.type)) return Math.max(0, w * textScale(n) - 8)
+  if (side === 'top' && n.type === 'note') return Math.max(0, w - noteFold(n) - 8)
+  if (side === 'top' && n.type === 'paper') return Math.max(0, w - 16)
+  if (!dx && n.type === 'pill') return Math.max(0, w - height(n))
+  return 0
+}
+
 export function port(n, side, offset = 0, shift = 0) {
   const [dx, dy] = vectors[side]
   let w = width(n)
   if (['triangle', 'merge'].includes(n.type)) w /= 2
   if (n.type === 'manual') w *= 74 / 85
-  let limit = 0
-  if (['rect', 'box'].includes(n.type)) limit = Math.max(0, (dx ? height(n) : w) - 16)
-  if (!dx && ['hex', 'sub'].includes(n.type)) limit = Math.max(0, w * textScale(n) - 8)
-  if (side === 'top' && n.type === 'note') limit = Math.max(0, w - noteFold(n) - 8)
-  if (side === 'top' && n.type === 'paper') limit = Math.max(0, w - 16)
-  if (!dx && n.type === 'pill') limit = Math.max(0, w - height(n))
-  if (!dx && n.type === 'db') limit = w * 0.72
-  const slide = Math.max(-limit, Math.min(limit, shift))
-  // The paper wave passes through (0, 27) within its 32-unit half-height.
+  const limit = portLimit(n, side)
+  let slide = Math.max(-limit, Math.min(limit, shift))
   let h = height(n)
+  // The router body runs from -15 to 35 below the two antennas.
+  if (n.type === 'router') {
+    if (side === 'top') h *= 15 / 35
+    if (dx) slide += h * 10 / 35
+  }
+  // Axis intersections of the four cubic arcs in shapes.js.
+  if (n.type === 'cloud') {
+    w *= (dx > 0 ? 78.903 : 78.063) / 78
+    h *= (dy > 0 ? 38.391 : 38.506) / 43
+  }
+  // The paper wave passes through (0, 27) within its 32-unit half-height.
   if (n.type === 'paper' && side === 'bottom') h *= 27 / 32
   if (n.type === 'db' && !dx) h -= h * 0.34 * (1 - Math.sqrt(1 - (slide / w) ** 2))
   return {
@@ -242,16 +284,67 @@ function blocks(n, p, q) {
   return !n.behind || (n.label && n.y - height(n) > Math.min(p.y, q.y) && n.y + height(n) < Math.max(p.y, q.y))
 }
 
-function extend(point, side, distance) {
+function firstBend(node, point, side) {
   const [dx, dy] = vectors[side]
-  return { x: point.x + dx * distance, y: point.y + dy * distance }
+  // A sloping or recessed port can be well inside the bounding box.
+  return {
+    x: dx ? node.x + dx * (Math.max(width(node), Math.abs(point.x - node.x)) + 22) : point.x,
+    y: dy ? node.y + dy * (Math.max(height(node), Math.abs(point.y - node.y)) + 22) : point.y,
+  }
 }
 
-function orthogonal(a, b, start, end, p, q, obstacles, edge) {
-  const u = extend(p, start, 22),
-    v = b ? extend(q, end, 22) : q
+function bordersOf(n) {
+  const { x, y, width: w, height: h } = box(n, width(n) * 2, height(n) * 2)
+  return [
+    { x, y, width: w, height: 0 }, { x, y: y + h, width: w, height: 0 },
+    { x, y, width: 0, height: h }, { x: x + w, y, width: 0, height: h },
+  ]
+}
+
+// Swimlanes are stored as ordinary empty background boxes. Recover shared
+// borders from their geometry so saved diagrams and new layouts route alike.
+export function laneDividers(nodes) {
+  const borders = new Set()
+  const dividers = []
+  for (const n of nodes) {
+    if (!n.behind || n.label || n.type !== 'box') continue
+    for (const line of bordersOf(n)) {
+      const key = [line.x, line.y, line.width, line.height].join(',')
+      if (borders.has(key)) dividers.push(line)
+      else borders.add(key)
+    }
+  }
+  return dividers
+}
+
+function alongDivider(a, b, dividers) {
+  const flat = a.y === b.y
+  return dividers.some(d => flat
+    ? !d.height && Math.abs(d.y - a.y) < 8 && Math.min(a.x, b.x) < d.x + d.width && Math.max(a.x, b.x) > d.x
+    : !d.width && Math.abs(d.x - a.x) < 8 && Math.min(a.y, b.y) < d.y + d.height && Math.max(a.y, b.y) > d.y)
+}
+
+function labelSize(edge) {
+  const size = edge.size || 15
+  return { width: Math.ceil(textWidth(edge.label, size, edge.bold)) + 12, height: size + 6 }
+}
+
+function orthogonal(a, b, start, end, p, q, obstacles, edge, dividers) {
+  const u = firstBend(a, p, start),
+    v = b ? firstBend(b, q, end) : q
   const xs = [(u.x + v.x) / 2, u.x, v.x],
     ys = [(u.y + v.y) / 2, u.y, v.y]
+  const label = dividers.length && edge.label ? labelSize(edge) : null
+  for (const divider of dividers) {
+    const tracks = divider.width ? ys : xs
+    const position = divider.width ? divider.y : divider.x
+    const span = divider.width ? label?.height : label?.width
+    const clearance = Math.max(22, Math.ceil((span || 0) / 2) + 6)
+    if (Math.abs(position - tracks[0]) < clearance) {
+      const shift = tracks[0] < position ? -clearance : clearance
+      tracks.splice(1, 0, position + shift, position - shift)
+    }
+  }
   if (b) {
     ys.push(
       Math.min(a.y - height(a), b.y - height(b)) - 20,
@@ -312,16 +405,22 @@ function orthogonal(a, b, start, end, p, q, obstacles, edge) {
         last = points.at(-2)
       const exit = (first.x - p.x) * vectors[start][0] + (first.y - p.y) * vectors[start][1]
       const entry = (last.x - q.x) * vectors[end][0] + (last.y - q.y) * vectors[end][1]
-      if (exit < 18 || (b && entry < 18)) cost += 5000
+      if (exit < 0 || (b && entry < 0)) cost += 1e7
+      else if (exit < 18 || (b && entry < 18)) cost += 5000
     }
     for (let i = 1; i < points.length; i++) {
       const s = points[i - 1],
         t = points[i]
       cost += Math.hypot(s.x - t.x, s.y - t.y)
+      if (alongDivider(s, t, dividers)) cost += 3000
+      if (label && i === 2 && points.length === 4) {
+        const caption = box({ x: (s.x + t.x) / 2, y: (s.y + t.y) / 2 }, label.width, label.height)
+        if (dividers.some(d => (d.height === 0) === (s.y === t.y) && overlaps(caption, d, 4))) cost += 500
+      }
       if (nearby.some((n) => cuts(s, t, n))) cost += 1e5
       else if (nearby.some(n => cuts(s, t, n, 16))) cost += 2000
-      if ((cuts(s, t, a) && (i > 1 || a.type !== 'diamond')) ||
-          (b && cuts(s, t, b) && (i < points.length - 1 || b.type !== 'diamond'))) cost += 1e7
+      // Only the outward part between a recessed port and its own box is legal.
+      if ((i > 1 && cuts(s, t, a)) || (b && i < points.length - 1 && cuts(s, t, b))) cost += 1e7
     }
     if (cost < score) {
       score = cost
@@ -348,14 +447,19 @@ function curveCenter(p, u, v, q) {
 }
 
 const xy = (p) => p.x + ' ' + p.y
-export function route(a, b, edge, cursor, obstacles = [], trackY) {
-  return routePath(a, b, edge, cursor, obstacles, { trackY })
+export function route(a, b, edge, cursor, obstacles = [], trackY, dividers = laneDividers(obstacles)) {
+  return routePath(a, b, edge, cursor, obstacles, { trackY }, dividers)
 }
 
-function routePath(a, b, edge, cursor, obstacles, placement) {
+function directions(a, b, edge) {
   const vertical = b && Math.abs(b.y - a.y) > height(a) + height(b) + 14
   const start = edge.start ?? (vertical ? (b.y > a.y ? 'bottom' : 'top') : b.x > a.x ? 'right' : 'left')
   const end = edge.end ?? (vertical ? (b.y > a.y ? 'top' : 'bottom') : b?.x > a.x ? 'left' : 'right')
+  return { start, end }
+}
+
+function routePath(a, b, edge, cursor, obstacles, placement, dividers) {
+  const { start, end } = directions(a, b, edge)
   const { trackX, trackY } = placement
   const p = placement.p ?? port(a, start, 0, edge.startOffset),
     q = placement.q ?? (b ? port(b, end, 0, edge.endOffset) : cursor)
@@ -382,9 +486,11 @@ function routePath(a, b, edge, cursor, obstacles, placement) {
       } else if (trackX !== undefined) {
         points = simplify([p, { x: trackX, y: p.y }, { x: trackX, y: q.y }, q])
       }
-      if ((trackY === undefined && trackX === undefined) || obstacles.some(n => n !== a && n !== b &&
-        blocks(n, p, q) && points.some((t, i) => i && cuts(points[i - 1], t, n, 16)))) {
-        points = orthogonal(a, b, start, end, p, q, obstacles, edge)
+      if ((trackY === undefined && trackX === undefined) ||
+        points.some((t, i) => i && alongDivider(points[i - 1], t, dividers)) ||
+        obstacles.some(n => n !== a && n !== b && blocks(n, p, q) &&
+          points.some((t, i) => i && cuts(points[i - 1], t, n, 16)))) {
+        points = orthogonal(a, b, start, end, p, q, obstacles, edge, dividers)
       }
       const i = Math.floor((points.length - 1) / 2)
       const s = points[i],
@@ -404,9 +510,10 @@ function spread(links) {
     const id = node.id + ':' + side
     if (!buckets.has(id)) buckets.set(id, { node, side, ends: [] })
     const value = side === 'left' || side === 'right' ? other.y - node.y : other.x - node.x
-    // Nested returns enter in reverse order so the outer track passes the inner one.
-    const order = link.returning && key === 'q' ? -value : value
-    buckets.get(id).ends.push({ link, key, order })
+    // Nest both departures and arrivals so the outer return passes the inner one.
+    const order = link.returning ? -value : value
+    const fixed = key === 'p' ? link.edge.startOffset : link.edge.endOffset
+    buckets.get(id).ends.push({ link, key, order, fixed })
   }
   for (const link of links) {
     add(link, link.a, link.ends.start, 'p', link.b)
@@ -415,15 +522,29 @@ function spread(links) {
   for (const { node, side, ends } of buckets.values()) {
     const [dx, dy] = vectors[side]
     const extent = dx ? height(node) : width(node)
-    const usable = Math.max(0, extent - (dx ? 16 : 18))
+    const inset = Math.max(0, extent - (dx ? 16 : 18))
+    const usable = node.type === 'diamond' ? inset : Math.min(inset, portLimit(node, side))
+    const followSlope = dx || ends.length > 2 || ends.some(e => e.link.returning || e.link.edge.route === 'straight')
     const step = Math.min(32, 2 * usable / Math.max(1, ends.length - 1))
+    const shifts = ends.map((_, i) => (i - (ends.length - 1) / 2) * step)
+    // Reserve the closest slot to each fixed offset, including an explicit zero.
+    for (const { fixed } of ends) {
+      if (fixed === undefined) continue
+      let nearest = 0
+      for (let i = 1; i < shifts.length; i++) {
+        if (Math.abs(shifts[i] - fixed) < Math.abs(shifts[nearest] - fixed)) nearest = i
+      }
+      shifts.splice(nearest, 1)
+    }
     ends.sort((a, b) => a.order - b.order)
-    for (const [i, { link, key }] of ends.entries()) {
-      const shift = (i - (ends.length - 1) / 2) * step
+    let index = 0
+    for (const { link, key, fixed } of ends) {
+      if (fixed !== undefined) continue
+      const shift = shifts[index++]
       const anchor = port(node, side, 0, shift)
       // Automatic fan-outs can follow the slope. Keep the familiar shared
       // stem of a binary top-down decision and all manual vertex anchors.
-      if (node.type === 'diamond' && shift && (dx || ends.length > 2 || key === 'q')) {
+      if (node.type === 'diamond' && shift && (followSlope || key === 'q')) {
         const fraction = 1 - Math.abs(shift) / extent
         anchor.x = node.x + (dx ? dx * width(node) * fraction : shift)
         anchor.y = node.y + (dy ? dy * height(node) * fraction : shift)
@@ -493,10 +614,10 @@ function distribute(group) {
   })
 }
 
-function returnTracks(returns, nodes) {
+function sideTracks(links, nodes) {
   for (const side of sides) {
-    const group = returns.filter(link => link.ends.start === side)
-    if (group.length < 2) continue
+    const group = links.filter(link => link.ends.start === side)
+    if (!group.length || (group.length === 1 && group[0].returning)) continue
     const vertical = side === 'left' || side === 'right'
     const along = vertical ? 'y' : 'x'
     const across = vertical ? 'x' : 'y'
@@ -529,13 +650,12 @@ function automaticRoutes(links, nodes) {
     if (!outgoing.has(link.a)) outgoing.set(link.a, [])
     outgoing.get(link.a).push(link)
   }
-  // Only edges closing a cycle take the side route. A bottom-up flow and a
-  // manually routed connector keep their direction and chosen ports.
+  // Detect returns by cycles, independent of the flow's direction.
   const visited = new Set()
   const active = new Set()
   const groups = new Map()
   const automatic = []
-  const returns = []
+  const outer = []
   // Diagonal steps can fit either orientation. Use the prevailing movement
   // of the graph to keep them in the same corridor as their neighbours.
   const movement = axis => Math.abs(links.reduce((sum, { a, b }) => sum + Math.sign(b[axis] - a[axis]), 0))
@@ -548,7 +668,10 @@ function automaticRoutes(links, nodes) {
       const { b, edge } = link
       const auto = (!edge.route || edge.route === 'elbow') && !edge.start && !edge.end &&
         edge.startOffset === undefined && edge.endOffset === undefined && edge.arrow !== 'none'
-      if (auto) {
+      if (edge.route === 'straight') {
+        link.ends = directions(a, b, edge)
+        automatic.push(link)
+      } else if (auto) {
         automatic.push(link)
         const separated = Math.abs(a.y - b.y) > height(a) + height(b) + 14
         const horizontal = !separated || (across && Math.abs(a.x - b.x) > width(a) + width(b) + 14)
@@ -557,7 +680,14 @@ function automaticRoutes(links, nodes) {
           const side = horizontal ? (a.y <= b.y ? 'top' : 'bottom') : (a.x <= b.x ? 'left' : 'right')
           link.ends = { start: side, end: side }
           link.returning = true
-          returns.push(link)
+          outer.push(link)
+        } else if ((horizontal ? a.y === b.y : a.x === b.x) &&
+          outgoing.get(a).some(other => other.b !== b && !other.b.behind && cuts(a, b, other.b))) {
+          // A shortcut past another branch of this split must clear the whole
+          // intervening rank, including siblings away from the centreline.
+          const side = horizontal ? 'bottom' : 'right'
+          link.ends = { start: side, end: side }
+          outer.push(link)
         } else {
           const axis = horizontal ? 'x' : 'y'
           const [start, end] = horizontal ? ['right', 'left'] : ['bottom', 'top']
@@ -574,7 +704,7 @@ function automaticRoutes(links, nodes) {
   for (const node of outgoing.keys()) visit(node)
   spread(automatic)
   for (const group of groups.values()) distribute(group)
-  returnTracks(returns, nodes)
+  sideTracks(outer, nodes)
 }
 
 function box(center, width, height) {
@@ -600,18 +730,14 @@ function bridgeHits(vertical, y, left, right) {
   return vertical.filter(v => y > v.min + 4 && y < v.max - 4 && v.x > left + 6 && v.x < right - 6)
 }
 
-function placeLabels(graph, routes, vertical) {
+function placeLabels(graph, routes, vertical, dividers) {
   const obstacles = []
   const borders = []
   const occupied = []
   for (const node of graph.nodes) {
     const obstacle = node.behind ? frameTitle(node) : node
     if (obstacle) obstacles.push(box(obstacle, width(obstacle) * 2, height(obstacle) * 2))
-    if (node.behind && node.label) {
-      const { x, y, width: w, height: h } = box(node, width(node) * 2, height(node) * 2)
-      borders.push({ x, y, width: w, height: 0 }, { x, y: y + h, width: w, height: 0 },
-        { x, y, width: 0, height: h }, { x: x + w, y, width: 0, height: h })
-    }
+    if (node.behind && node.label) borders.push(...bordersOf(node))
   }
   const segments = []
   const labels = []
@@ -632,14 +758,13 @@ function placeLabels(graph, routes, vertical) {
   // for free space along the elbows of longer routes.
   labels.sort((a, b) => a.parts.length - b.parts.length)
   for (const { r, edge, parts } of labels) {
-    const size = edge.size || 15
-    const w = Math.ceil(textWidth(edge.label, size, edge.bold)) + 12
-    const h = size + 6
+    const { width: w, height: h } = labelSize(edge)
     let best = Infinity
     function consider(center, penalty, crossings = []) {
       const candidate = box(center, w, h)
       if (obstacles.some(b => overlaps(candidate, b, 4))) return
       if (occupied.some(b => overlaps(candidate, b, 4))) penalty += 10000
+      if (dividers.some(d => overlaps(candidate, d, 4))) penalty += 500
       // Elbows can move captions to a different leg. On straight links,
       // preserve the midpoint if it already has the usual end clearance.
       if (borders.some(b => overlaps(candidate, b, parts.length > 1 ? 16 : 10))) penalty += 500
@@ -654,8 +779,18 @@ function placeLabels(graph, routes, vertical) {
     }
     if (edge.verticalAlign === 'top' && r.p.y === r.q.y) {
       consider({ x: r.center.x, y: r.center.y - h / 2 - 5 }, 0)
-    } else if (!parts.length || r.path.includes('C') || (edge.route === 'straight' && r.p.x !== r.q.x && r.p.y !== r.q.y)) {
+    } else if (!parts.length || r.path.includes('C')) {
       consider(r.center, 0)
+    } else if (edge.route === 'straight' && r.p.x !== r.q.x && r.p.y !== r.q.y) {
+      const dx = r.q.x - r.p.x, dy = r.q.y - r.p.y
+      // Interpolate in drawing order, including lines with negative slope.
+      const clearance = Math.max(12, 6 * (edge.weight || 1.5) + 2)
+      const inset = Math.min(w / 2 / Math.abs(dx), h / 2 / Math.abs(dy)) + clearance / Math.hypot(dx, dy)
+      for (const t of [0.5, 0.36, 0.64, 0.28, 0.72, 0.22, 0.78]) {
+        if (t !== 0.5 && (t < inset || t > 1 - inset)) continue
+        consider({ x: r.p.x + dx * t, y: r.p.y + dy * t }, Math.abs(t - 0.5) * 10)
+        if (best === 0) break
+      }
     } else {
       for (const part of parts) {
         const flat = part.height === 0
@@ -698,12 +833,13 @@ export function routeGraph(graph, jumps = true) {
   const nodes = new Map(graph.nodes.map(n => [n.id, n]))
   const links = graph.edges.map(edge => ({ a: nodes.get(edge.from), b: nodes.get(edge.to), edge, ends: {} }))
   automaticRoutes(links, graph.nodes)
+  const dividers = laneDividers(graph.nodes)
   const routes = links.map(link =>
-    routePath(link.a, link.b, { ...link.edge, ...link.ends }, undefined, graph.nodes, link))
+    routePath(link.a, link.b, { ...link.edge, ...link.ends }, undefined, graph.nodes, link, dividers))
   // Toggling line jumps must not move captions or change the export bounds.
   const jumpRoutes = routes.filter((_, i) => graph.edges[i].route !== 'straight' || graph.edges[i].arrow !== 'none')
   const vertical = verticalSegments(jumpRoutes)
-  placeLabels(graph, routes, vertical)
+  placeLabels(graph, routes, vertical, dividers)
   if (jumps) bridges(jumpRoutes, vertical)
   return routes
 }

@@ -1,6 +1,6 @@
 import { t } from './locale.js'
 import { layers } from '../public/graph.js'
-import { width, height } from '../public/routing.js'
+import { width, height, laneDividers } from '../public/routing.js'
 import { check } from './store.js'
 import { titleShapes } from './architecture.js'
 import { laneRoutes } from './lane-routes.js'
@@ -150,5 +150,5 @@ export function arrangeLanes(lanes: any, nodes: Map<string, any>, edges: any[], 
     ]
   })
   const placed = positions.map(({ id, x, y }) => ({ ...nodes.get(id), x, y }))
-  return { nodes: positions, addNodes, returns, ports: laneRoutes(placed, edges, returns) }
+  return { nodes: positions, addNodes, returns, ports: laneRoutes(placed, edges, returns, laneDividers(addNodes)) }
 }

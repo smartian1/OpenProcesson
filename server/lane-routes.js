@@ -24,7 +24,7 @@ function labelBox(path, { label, size = 15 }) {
 
 // Lower is better. Lines through shapes or captions, and two lines drawn on
 // top of each other, cost far more than a detour or an extra bend.
-function score(edge, path, boxes, placed, returning) {
+function score(edge, path, boxes, placed, returning, dividers) {
   const lines = segments(path.points)
   const caption = labelBox(path, edge)
   let cost = (path.points.length - 2) * 45
@@ -35,6 +35,8 @@ function score(edge, path, boxes, placed, returning) {
   if (caption) {
     for (const box of boxes) if (meets(caption, box)) cost += 8000
     const under = lines[Math.floor((path.points.length - 1) / 2)] ?? lines.at(-1)
+    // A caption can slide clear of a crossing only on a perpendicular segment.
+    if (dividers.some(d => d.flat === under.flat && meets(caption, d, 4))) cost += 500
     const room = under.flat ? under.x2 - under.x1 - (caption.x2 - caption.x1) : under.y2 - under.y1 - (caption.y2 - caption.y1)
     if (room < 32) cost += (32 - room) * 12
   }
@@ -67,12 +69,13 @@ function score(edge, path, boxes, placed, returning) {
 
 // Choose the sides every connection uses in a swimlane chart. Short forward
 // steps claim the straight routes first and returns find a way around them.
-export function laneRoutes(nodes, edges, returns) {
+export function laneRoutes(nodes, edges, returns, dividers = []) {
   // Comparing every pair would block the server on huge charts. Those keep
   // the automatic sides.
   if (edges.length > 150 || nodes.length > 200) return edges.map(() => ({}))
   const byId = new Map(nodes.map(node => [node.id, node]))
   const boxes = nodes.map(node => boxAround(node, width(node), height(node)))
+  const rules = dividers.map(d => ({ flat: d.height === 0, x1: d.x, x2: d.x + d.width, y1: d.y, y2: d.y + d.height }))
   const placed = Array(edges.length)
   const result = Array(edges.length)
   const order = edges.map((edge, index) => {
@@ -87,8 +90,8 @@ export function laneRoutes(nodes, edges, returns) {
     const others = placed.filter((line, i) => line && i !== index)
     let best = { cost: Infinity }
     function attempt(ends) {
-      const path = route(a, b, { ...edge, ...ends }, undefined, nodes)
-      const cost = score(edge, path, boxes, others, returning) + (Math.abs(ends.startOffset ?? 0) + Math.abs(ends.endOffset ?? 0)) / 2
+      const path = route(a, b, { ...edge, ...ends }, undefined, nodes, undefined, dividers)
+      const cost = score(edge, path, boxes, others, returning, rules) + (Math.abs(ends.startOffset ?? 0) + Math.abs(ends.endOffset ?? 0)) / 2
       if (cost < best.cost) best = { cost, ends, path }
     }
     for (const start of sides) for (const end of sides) attempt({ start, end })

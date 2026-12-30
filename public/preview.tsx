@@ -1,6 +1,6 @@
 import { t } from './locale.js'
 import React from 'react'
-import { routeGraph, width, height, shapeScale, graphBounds, labelLines } from './routing.js'
+import { routeGraph, width, height, shapeScale, graphBounds, labelLines, iconLabelBox } from './routing.js'
 import { edgePaint, itemPaint, outline } from './graph.js'
 
 export function Preview({ doc, pixels, routes }: {
@@ -15,6 +15,8 @@ export function Preview({ doc, pixels, routes }: {
   const { x, y, w, h } = graphBounds(doc, 30, paths)
   function renderNode(n: any) {
     const paint = itemPaint(n, doc.canvasColor)
+    const lines = labelLines(n)
+    const backing = iconLabelBox(n, lines, doc.canvasColor)
     return (
       <g key={n.id} transform={`translate(${n.x} ${n.y})`}>
         {n.type === 'image' ? (
@@ -30,7 +32,8 @@ export function Preview({ doc, pixels, routes }: {
             dangerouslySetInnerHTML={{ __html: outline(n) }}
           />
         )}
-        {labelLines(n).map(({ text, x, y, anchor, style }, index) => (
+        {backing && <rect {...backing} rx={3} />}
+        {lines.map(({ text, x, y, anchor, style }, index) => (
           <text key={index} textAnchor={anchor} x={x} y={y} fill={style.ink || paint.ink}
             fontSize={style.size || 15} fontWeight={style.bold ? 'bold' : 'normal'}
             fontFamily={n.font || 'Microsoft YaHei'} fontStyle={n.italic ? 'italic' : 'normal'}

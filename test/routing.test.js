@@ -284,3 +284,110 @@ test('Anchor a turning cubic at half its measured length', () => {
   }
   assert.ok(Math.abs(anchor / total - 0.5) < 0.001)
 })
+
+test('Route a shortcut around a whole split and keep nested returns separate in LR and RL', () => {
+  for (const direction of ['LR', 'RL']) {
+    const doc = mermaidFlow(`flowchart ${direction}
+      A --> B{预检}
+      B --> C
+      B --> D
+      B --> E
+      C --> F
+      D --> F
+      E --> F
+      F --> G{试听}
+      B -->|Skip DSP| G
+      G -->|Retry| B
+      G -->|Reupload| A`)
+    const paths = routeGraph(doc)
+    const [skip, retry, reupload] = paths.slice(-3)
+    assert.notEqual(retry.p.x, reupload.p.x)
+    assert.notEqual(retry.points[1].y, reupload.points[1].y)
+    assert.ok(paths.every(r => !r.arcs))
+    for (const n of doc.nodes.filter(n => ['C', 'D', 'E', 'F'].includes(n.id))) {
+      assert.ok(skip.label.y > n.y + height(n))
+    }
+    assert.equal(skip.center.y, skip.points[1].y)
+    assert.equal(skip.center.y, skip.points[2].y)
+    assert.equal(skip.center.x, (skip.p.x + skip.q.x) / 2)
+  }
+})
+
+test('Clear both recessed diamond ports before turning around intervening boxes', () => {
+  for (const sign of [1, -1]) {
+    const nodes = [['a', 0, 0], ['b', 900, 8], ['c', 300, -100], ['d', 600, -100],
+      ['e', 300, 0], ['f', 600, 0]].map(([id, x, y], i) =>
+      ({ id, x: sign * x, y, type: i < 2 ? 'diamond' : 'rect' }))
+    const edges = [{ from: 'a', to: 'c' }, { from: 'd', to: 'b' }, { from: 'a', to: 'b', label: 'Skip' }]
+    const [, , skip] = routeGraph({ nodes, edges })
+    assert.ok(Math.abs(skip.p.x) < width(nodes[0]))
+    assert.ok(Math.abs(skip.q.x - nodes[1].x) < width(nodes[1]))
+    assert.ok(sign * skip.points[1].x >= width(nodes[0]) + 22)
+    assert.ok(sign * (nodes[1].x - skip.points.at(-2).x) >= width(nodes[1]) + 22)
+    assert.ok(skip.label.y > height(nodes[4]))
+  }
+})
+
+test('Spread diagonal arrivals and stagger captions along both slopes, respecting fixed offsets', () => {
+  const sources = Array.from({ length: 6 }, (_, i) => ({
+    id: String(i), type: 'rect', x: (i - 2.5) * 184, y: 0, boxWidth: 144,
+  }))
+  const target = { id: 'review', type: 'rect', x: 0, y: 300, boxWidth: 248 }
+  const edges = sources.map(n => ({ from: n.id, to: target.id, label: '高峰通行能力', size: 16, route: 'straight' }))
+  const doc = { nodes: [...sources, target], edges }
+  const before = structuredClone(doc)
+  const routes = routeGraph(doc)
+  assert.deepEqual(doc, before)
+  assert.equal(new Set(routes.map(r => r.q.x)).size, 6)
+  for (const [i, { p, q, points, center, label }] of routes.entries()) {
+    assert.equal(points.length, 2)
+    const t = (center.y - p.y) / (q.y - p.y)
+    assert.ok(Math.abs(center.x - (p.x + (q.x - p.x) * t)) < 1e-6)
+    assert.ok(label.y > p.y + 12 && label.y + label.height < q.y - 12)
+    assert.ok(routes.slice(i + 1).every(r => !overlaps(label, r.label)))
+  }
+  Object.assign(edges[0], { startOffset: 7, endOffset: -90 })
+  const [fixed] = routeGraph(doc)
+  assert.equal(fixed.p.x, sources[0].x + 7)
+  assert.equal(fixed.q.x, -90)
+  edges[0].endOffset = 0
+  const [middle, other] = routeGraph({ nodes: doc.nodes, edges: edges.slice(0, 2) })
+  assert.equal(middle.q.x, 0)
+  assert.notEqual(middle.q.x, other.q.x)
+})
+
+test('Attach to scaled router and cloud contours and separate device side ports', () => {
+  const router = { id: 'r', type: 'router', x: 0, y: 0, boxHeight: 140 }
+  assert.equal(port(router, 'top').y, -30)
+  assert.equal(port(router, 'top', 22).y, -52)
+  const cloud = { ...router, type: 'cloud', boxHeight: 172 }
+  assert.ok(Math.abs(port(cloud, 'top').y + 77) < 0.1)
+  assert.ok(Math.abs(port(cloud, 'bottom').y - 76.8) < 0.1)
+  for (const type of ['router', 'server', 'firewall', 'db']) {
+    const nodes = [{ ...router, type }, { ...b, id: 'one', x: 320, y: -40 }, { ...b, id: 'two', x: 320, y: 40 }]
+    const edges = ['one', 'two'].map(to => ({ from: 'r', to }))
+    const [first, second] = routeGraph({ nodes, edges })
+    assert.equal(first.p.x, width(nodes[0]))
+    assert.ok(first.p.y < second.p.y)
+    assert.ok(first.p.y > -30 && second.p.y < 70)
+  }
+})
+
+test('Keep elbows and their captions off shared lane dividers in saved documents', () => {
+  for (const vertical of [true, false]) {
+    const lane = { type: 'box', label: '', behind: true, x: 0, y: 0,
+      boxWidth: vertical ? 360 : 800, boxHeight: vertical ? 800 : 300 }
+    const nodes = [
+      { ...lane, id: 'left' }, { ...lane, id: 'right', x: vertical ? 360 : 0, y: vertical ? 0 : 300 },
+      { ...b, id: 'a', x: vertical ? 0 : -120, y: vertical ? -120 : 0 },
+      { ...b, id: 'b', x: vertical ? 360 : 120, y: vertical ? 120 : 300 },
+    ]
+    const edge = { from: 'a', to: 'b', start: vertical ? 'right' : 'bottom', end: vertical ? 'left' : 'top', label: '交接' }
+    const [{ points, label }] = routeGraph({ nodes, edges: [edge] })
+    const axis = vertical ? 'x' : 'y'
+    const divider = vertical ? 180 : 150
+    assert.equal(points.length, 4)
+    assert.ok(Math.abs(points[1][axis] - divider) >= 20)
+    assert.ok(label[axis] > divider || label[axis] + (vertical ? label.width : label.height) < divider)
+  }
+})
