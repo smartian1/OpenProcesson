@@ -110,7 +110,8 @@ export function buildSequence(input, limit = 100) {
   const headers = columns.map(({ label, x, headerWidth }) =>
     shape('rect', label, x, 66, headerWidth, 56, participantStyle))
   let top = 108
-  for (const row of rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]
     if (row.kind === 'message') {
       const y = top + 30
       const asynchronous = row.style === 'async'
@@ -121,18 +122,28 @@ export function buildSequence(input, limit = 100) {
       top += 48
       continue
     }
-    const h = row.label.includes('\n') ? 58 : 44
     if (row.kind === 'note') {
-      shape('note', row.label, columns[row.on].x, top + h / 2, row.w, h, noteStyle)
-    } else {
-      const start = columns[row.left]
-      const end = columns[row.right]
-      const left = start.x - start.halfWidth
-      const right = end.x + end.halfWidth
-      requireSequence(right - left <= 10000, t('Phase banner too wide. Shorten the span or text.'))
-      shape('rect', row.label, (left + right) / 2, top + h / 2, right - left, h,
-        { ...noteStyle, bold: true, color: '#E8F0FF', stroke: '#B3C9EE', ink: '#184D9C' })
+      const notes = []
+      for (let j = i; rows[j]?.kind === 'note'; j++) {
+        const { on, label, w } = rows[j]
+        const x = columns[on].x
+        if (notes.some(n => Math.abs(n.x - x) < (n.w + w) / 2 + 16)) break
+        notes.push({ label, x, w, h: label.includes('\n') ? 58 : 44 })
+      }
+      const height = Math.max(...notes.map(n => n.h))
+      for (const { label, x, w, h } of notes) shape('note', label, x, top + height / 2, w, h, noteStyle)
+      top += height + 8
+      i += notes.length - 1
+      continue
     }
+    const h = row.label.includes('\n') ? 58 : 44
+    const start = columns[row.left]
+    const end = columns[row.right]
+    const left = start.x - start.halfWidth
+    const right = end.x + end.halfWidth
+    requireSequence(right - left <= 10000, t('Phase banner too wide. Shorten the span or text.'))
+    shape('rect', row.label, (left + right) / 2, top + h / 2, right - left, h,
+      { ...noteStyle, bold: true, color: '#E8F0FF', stroke: '#B3C9EE', ink: '#184D9C' })
     top += h + 8
   }
   const lifelines = columns.map(({ x }, i) => ({

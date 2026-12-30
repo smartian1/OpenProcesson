@@ -116,3 +116,72 @@ test('Keep long labelled swimlanes within the editor size limit', () => {
   assert.ok(valid(doc))
   assert.equal(doc.edges.length, nodes.length - 1)
 })
+
+test('Give direct and bypass links separate archive arrows and keep captions outside both frames', () => {
+  const group = id => ({ id, label: id, role: 'layer', items: [{ label: 'Sensor' }] })
+  const doc = buildArchitecture({
+    title: 'Power',
+    rows: [['raw', 'trip'], ['ingest', 'alerts'], ['daily', 'events'], ['series', 'archive']]
+      .map(row => row.map(group)),
+    frames: [{ label: 'Station', rows: [0, 0] }, { label: 'Cloud', rows: [1, 3] }],
+    edges: [
+      { from: 'raw', to: 'series', label: '原始波形', role: 'flow' },
+      { from: 'trip', to: 'archive', label: '跳闸快照', role: 'flow' },
+      { from: 'daily', to: 'series', label: '统计', role: 'flow' },
+      { from: 'events', to: 'archive', label: '工单', role: 'flow' },
+    ],
+  })
+  const paths = routeGraph(doc)
+  const frame = doc.nodes.find(n => n.label === 'Cloud')
+  for (const i of [0, 1]) {
+    const bypass = paths[i], direct = paths[i + 2]
+    assert.equal(direct.p.x, direct.q.x)
+    assert.ok(Math.abs(bypass.q.x - direct.q.x) >= 24)
+    assert.ok(Math.abs(bypass.center.x) - bypass.label.width / 2 >= width(frame) + 16)
+  }
+})
+
+test('Pack consecutive notes by bounds, preserve the tallest note and break on a repeated lifeline', () => {
+  const note = (on, label) => ({ kind: 'note', on, label })
+  const doc = buildSequence({
+    title: 'Saga',
+    participants: ['a', 'b', 'c'].map(id => ({ id, label: id })),
+    steps: [
+      note('b', 'H81'), note('c', 'Q17\nReserved'), note('a', 'R42'), note('c', 'Retry'),
+      { kind: 'message', from: 'a', to: 'c', label: 'Cancel' }, note('b', 'Released'),
+    ],
+  })
+  const [b, c, a, retry, released] = doc.nodes.filter(n => n.type === 'note')
+  assert.equal(a.y, b.y)
+  assert.equal(a.y, c.y)
+  assert.ok(a.x + width(a) + 16 <= b.x - width(b))
+  assert.ok(b.x + width(b) + 16 <= c.x - width(c))
+  assert.ok(c.y + height(c) + 8 <= retry.y - height(retry))
+  const message = routeGraph(doc).at(-1)
+  assert.ok(retry.y + height(retry) < message.label.y)
+  assert.ok(released.y - height(released) > message.p.y)
+})
+
+test('Use readable default paint on dark boards, including markers, and respect explicit colors', () => {
+  const doc = {
+    title: 'Stream', canvasColor: '#0C1B2E',
+    nodes: [
+      { id: 'a', type: 'rect', label: 'Dark', color: '#173351', x: 0, y: 0 },
+      { id: 'b', type: 'rect', label: 'Light', color: '#ffffff', x: 360, y: 0 },
+      { id: 'c', type: 'text', label: 'Title', color: '#ffffff', x: 0, y: -100 },
+    ],
+    edges: [{ from: 'a', to: 'b', label: 'Signal', arrow: 'both' }],
+  }
+  const svg = preview(doc)
+  for (const text of ['Dark', 'Title', 'Signal']) assert.match(svg, new RegExp('fill="#F0F6FF"[^>]*>' + text + '<'))
+  assert.match(svg, /fill="#263446"[^>]*>Light</)
+  assert.equal(svg.match(/fill="#AEC9ED"/g).length, 2)
+  assert.equal(svg.match(/stroke="#AEC9ED"/g).length, 4)
+  Object.assign(doc.edges[0], { stroke: '#FF9900', ink: '#FFEE99' })
+  Object.assign(doc.nodes[0], { stroke: '#DDCC88', ink: '#FFFFEE' })
+  const custom = preview(doc)
+  assert.match(custom, /fill="#FFEE99"[^>]*>Signal</)
+  assert.match(custom, /fill="#FFFFEE"[^>]*>Dark</)
+  assert.match(custom, /stroke="#DDCC88"/)
+  assert.equal(custom.match(/fill="#FF9900"/g).length, 2)
+})

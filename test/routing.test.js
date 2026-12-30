@@ -153,3 +153,132 @@ test('Fit mixed scripts, explicit line breaks and database text into the usable 
   assert.match(truncated, /^Measure replica.*…$/)
   assert.ok(textWidth(truncated, 15) <= 154)
 })
+
+test('Cross an empty swimlane directly and bridge the return without crossing a titled layer', () => {
+  const band = { id: 'lane', type: 'box', x: 0, y: 170, boxWidth: 900, boxHeight: 160, behind: true, label: '' }
+  const doc = {
+    nodes: [band, { ...b, id: 'ship', y: 0 }, { ...b, id: 'receive', y: 340 },
+      { ...b, id: 'retry', x: 280, y: 170 }, { ...b, id: 'order', x: -280, y: 170 }],
+    edges: [
+      { from: 'ship', to: 'receive', start: 'bottom', end: 'top', label: '到货' },
+      { from: 'retry', to: 'order', start: 'left', end: 'right', label: '重新询价' },
+    ],
+  }
+  const [delivery, retry] = routeGraph(doc)
+  assert.equal(delivery.points.length, 2)
+  assert.equal(delivery.q.y - delivery.p.y, 282)
+  assert.ok(retry.arcs)
+  band.label = 'Intermediate layer'
+  assert.ok(routeGraph(doc)[0].points.some(p => Math.abs(p.x) > width(band)))
+})
+
+test('Separate horizontal decisions, skipped ranks and return ports in both Mermaid directions', () => {
+  for (const direction of ['LR', 'RL']) {
+    const doc = mermaidFlow(`flowchart ${direction}
+      A[核验全程温度记录] --> B{如何处置}
+      B --> C[补件]
+      B --> D[自动签收]
+      B --> E[复检]
+      C --> A
+      E --> F{复检合格}
+      D -->|直接放行| G[登记]
+      F -->|是| G
+      F -->|否| H[退货]`)
+    const original = structuredClone(doc)
+    const [review, , , hold, back, report, direct, yes, no] = routeGraph(doc)
+    assert.deepEqual(doc, original)
+    assert.notDeepEqual(review.p, back.q)
+    assert.notDeepEqual(hold.q, report.p)
+    assert.notDeepEqual(yes.p, no.p)
+    assert.notDeepEqual(yes.q, direct.q)
+    assert.equal(yes.start, direction === 'LR' ? 'right' : 'left')
+    const qc = doc.nodes.find(n => n.id === 'F')
+    assert.ok(direct.label.y + direct.label.height < qc.y - height(qc))
+    for (const [i, a] of direct.points.slice(0, -1).entries()) {
+      const b = direct.points[i + 1]
+      if (Math.max(a.x, b.x) < qc.x - width(qc) || Math.min(a.x, b.x) > qc.x + width(qc)) continue
+      assert.ok(Math.max(a.y, b.y) <= qc.y - height(qc) - 16)
+    }
+  }
+})
+
+test('Keep a fixed, short connector caption visible when it cannot fit between nodes', () => {
+  const doc = {
+    nodes: [{ ...b, id: 'a', x: 0 }, { ...b, id: 'b', x: 185 }],
+    edges: [{ from: 'a', to: 'b', label: 'Long caption', route: 'straight' }],
+  }
+  const [{ label }] = routeGraph(doc)
+  for (const n of doc.nodes) {
+    assert.ok(!overlaps(label, { x: n.x - 85, y: n.y - 29, width: 170, height: 58 }))
+  }
+})
+
+test('Assign different vertical tracks to overlapping turns between the same columns', () => {
+  const nodes = [[0, -100], [0, 100], [400, -100], [400, 100]].map(([x, y], i) =>
+    ({ id: String(i), type: 'rect', x, y }))
+  const edges = [[0, 2], [0, 3], [1, 2], [1, 3]].map(([from, to]) =>
+    ({ from: String(from), to: String(to), label: '' }))
+  const [top, down, up, bottom] = routeGraph({ nodes, edges })
+  assert.notEqual(down.points[1].x, up.points[1].x)
+  assert.ok(top.p.y < down.p.y && up.p.y < bottom.p.y)
+  assert.ok(top.q.y < up.q.y && down.q.y < bottom.q.y)
+})
+
+test('Share a side between an automatic arrival and departure without joining their endpoints', () => {
+  const nodes = [[0, 0], [300, -20], [300, 40]].map(([x, y], i) =>
+    ({ id: String(i), type: 'rect', x, y }))
+  const edges = [{ from: '1', to: '0', label: 'in' }, { from: '0', to: '2', label: 'out' }]
+  const [arrival, departure] = routeGraph({ nodes, edges })
+  assert.equal(arrival.end, 'right')
+  assert.equal(departure.start, 'right')
+  assert.ok(arrival.q.y < departure.p.y)
+})
+
+test('Nest two review loops and fan out from four points on the decision outline without crossings', () => {
+  const nodes = ['diamond', 'note', 'sub', 'paper', 'paper', 'hex'].map((type, i) => ({
+    id: String(i), type, label: i === 2 ? '清洁传感器并校准光轴' : type,
+  }))
+  const edges = [[0, 1], [1, 0], [0, 2], [2, 5], [5, 0], [0, 3], [0, 4]]
+    .map(([from, to]) => ({ from: String(from), to: String(to), label: '审核' }))
+  const doc = { nodes, edges }
+  layout(doc)
+  const paths = routeGraph(doc)
+  const fan = paths.filter((_, i) => edges[i].from === '0')
+  assert.equal(new Set(fan.map(r => r.p.x)).size, 4)
+  for (const { p, arcs } of fan) {
+    assert.ok(Math.abs(Math.abs(p.x) / width(nodes[0]) + Math.abs(p.y) / height(nodes[0]) - 1) < 1e-8)
+    assert.ok(!arcs)
+  }
+  const [, short, , , long] = paths
+  assert.ok(long.points[1].x < short.points[1].x)
+  assert.ok(long.q.y < short.q.y)
+  assert.ok(!long.arcs && !short.arcs)
+  const repair = nodes[2]
+  assert.deepEqual(labelLines(repair).map(l => l.text), [repair.label])
+  assert.ok(width(repair) * 72 / 85 >= textWidth(repair.label, 15) / 2 + 8)
+  assert.equal(labelLines({ ...repair, boxWidth: 170 }).length, 2)
+  for (const type of ['hex', 'sub', 'paper', 'note']) {
+    const n = { ...a, type }
+    assert.equal(port(n, 'top', 0, 16).x, 16)
+    assert.equal(port(n, 'top', 0, -16).x, -16)
+  }
+})
+
+test('Anchor a turning cubic at half its measured length', () => {
+  const curve = route(a, { ...b, x: 560 }, { start: 'right', end: 'top', route: 'curve' })
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = curve.path.slice(1).split(/[ C]/).map(Number)
+  let previous = curve.p, total = 0, nearest = Infinity, anchor = 0
+  for (let i = 1; i <= 4000; i++) {
+    const t = i / 4000, u = 1 - t
+    const x = x0 * u ** 3 + 3 * x1 * t * u * u + 3 * x2 * t * t * u + x3 * t ** 3
+    const y = y0 * u ** 3 + 3 * y1 * t * u * u + 3 * y2 * t * t * u + y3 * t ** 3
+    total += Math.hypot(x - previous.x, y - previous.y)
+    const distance = Math.hypot(x - curve.center.x, y - curve.center.y)
+    if (distance < nearest) {
+      nearest = distance
+      anchor = total
+    }
+    previous = { x, y }
+  }
+  assert.ok(Math.abs(anchor / total - 0.5) < 0.001)
+})

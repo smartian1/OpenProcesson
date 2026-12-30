@@ -76,13 +76,14 @@ function measureRow(row, edges) {
 
 // Attach a line between neighbouring rows where the two blocks overlap, so it
 // runs straight down and lines sharing a block keep separate ends.
-function straighten(a, b, headings, label) {
+function straighten(a, b, headings, label, directEntry) {
   if (a.row === b.row) return {}
   if (Math.abs(a.row - b.row) > 1) {
     // Leave near the outer corridor, clear of the next layer's direct link.
     const side = a.x + b.x < 0 ? -1 : 1
     const inset = Math.max(48, labelWidth(label, 18, true) + 16)
-    return { startOffset: side * Math.max(24, a.w / 2 - inset), endOffset: 0 }
+    const endOffset = directEntry ? side * Math.min(96, b.w / 4) : 0
+    return { startOffset: side * Math.max(24, a.w / 2 - inset), endOffset }
   }
   const heading = headings.get(Math.max(a.row, b.row)) ?? -Infinity
   const low = Math.max(a.x - a.w / 2, b.x - b.w / 2, heading) + 24
@@ -221,11 +222,19 @@ export function buildArchitecture({ title, rows, edges = [], frames = [] }) {
       x += w + row.gap
     }
   }
+  // Reserve the central port for adjacent rows regardless of input order.
+  const directEntries = new Set()
+  for (const { from, to } of edges) {
+    const delta = rowOf.get(to) - rowOf.get(from)
+    if (Math.abs(delta) === 1) directEntries.add(to + ':' + delta)
+  }
   for (const { from, to, role, label = '' } of edges) {
     if (!Object.hasOwn(lines, role) || !ids.has(from) || !ids.has(to) || from === to) {
       throw Error(t('Invalid architecture connector'))
     }
-    link(ids.get(from), ids.get(to), role, label, straighten(placed.get(from), placed.get(to), headings, label))
+    const a = placed.get(from), b = placed.get(to)
+    const directEntry = directEntries.has(to + ':' + Math.sign(b.row - a.row))
+    link(ids.get(from), ids.get(to), role, label, straighten(a, b, headings, label, directEntry))
   }
   for (const sample of samples) link(...sample, '')
   return { title, nodes, edges: links }

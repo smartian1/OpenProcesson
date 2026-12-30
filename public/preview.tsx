@@ -1,7 +1,7 @@
 import { t } from './locale.js'
 import React from 'react'
 import { routeGraph, width, height, shapeScale, graphBounds, labelLines } from './routing.js'
-import { edgePaint, outline, palette } from './graph.js'
+import { edgePaint, itemPaint, outline } from './graph.js'
 
 export function Preview({ doc, pixels, routes }: {
   doc: any
@@ -11,9 +11,10 @@ export function Preview({ doc, pixels, routes }: {
   const id = React.useId().replaceAll(':', '')
   if (!pixels && !doc?.nodes?.length) return <span className="empty">{t('Blank canvas')}</span>
   const paths = routes ?? routeGraph(doc)
-  const { lines, markers } = edgePaint(doc.edges, id)
+  const { lines, markers } = edgePaint(doc.edges, id, -1, doc.canvasColor)
   const { x, y, w, h } = graphBounds(doc, 30, paths)
   function renderNode(n: any) {
+    const paint = itemPaint(n, doc.canvasColor)
     return (
       <g key={n.id} transform={`translate(${n.x} ${n.y})`}>
         {n.type === 'image' ? (
@@ -21,7 +22,7 @@ export function Preview({ doc, pixels, routes }: {
         ) : (
           <g
             transform={shapeScale(n)}
-            stroke={n.stroke || palette[n.color] || '#485569'}
+            stroke={paint.stroke}
             strokeWidth={n.weight || 1.5}
             strokeDasharray={n.dash ? '7 4' : undefined}
             fill={n.color}
@@ -30,7 +31,7 @@ export function Preview({ doc, pixels, routes }: {
           />
         )}
         {labelLines(n).map(({ text, x, y, anchor, style }, index) => (
-          <text key={index} textAnchor={anchor} x={x} y={y} fill={style.ink || '#263446'}
+          <text key={index} textAnchor={anchor} x={x} y={y} fill={style.ink || paint.ink}
             fontSize={style.size || 15} fontWeight={style.bold ? 'bold' : 'normal'}
             fontFamily={n.font || 'Microsoft YaHei'} fontStyle={n.italic ? 'italic' : 'normal'}
             textDecoration={n.underline ? 'underline' : 'none'}>{text}</text>
@@ -69,7 +70,7 @@ export function Preview({ doc, pixels, routes }: {
           <g key={i}>
             <rect {...label} fill={doc.canvasColor || '#ffffff'} rx={3} />
             <text x={center.x} y={center.y + (e.size || 15) * 0.34} textAnchor="middle"
-              fontSize={e.size || 15} fill={e.ink || '#263446'} fontFamily={e.font || 'Microsoft YaHei'}
+              fontSize={e.size || 15} fill={lines[i].ink} fontFamily={e.font || 'Microsoft YaHei'}
               fontStyle={e.italic ? 'italic' : 'normal'} textDecoration={e.underline ? 'underline' : 'none'}
               fontWeight={e.bold ? 'bold' : 'normal'}>{e.label}</text>
           </g>

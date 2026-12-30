@@ -1,6 +1,6 @@
 import { t } from './locale.js'
 import { symbols } from './shapes.js'
-import { fitLabel, width, height, sides } from './routing.js'
+import { fitLabel, width, height, noteFold, sides } from './routing.js'
 
 export const shapes = {
   rect: t('Process'),
@@ -40,9 +40,26 @@ export const palette = {
   '#ffe6e0': '#ef9782',
 }
 
+function dark(color = '#ffffff') {
+  const rgb = parseInt(color.slice(1), 16)
+  return (rgb >> 16) * 0.299 + ((rgb >> 8) & 255) * 0.587 + (rgb & 255) * 0.114 < 128
+}
+
+export function itemPaint(item, canvasColor = '#ffffff') {
+  const darkCanvas = dark(canvasColor)
+  // Opaque cards can have light fills even on a dark board.
+  const onCanvas = !item.type || item.type === 'text' || item.type === 'image' || item.fillOpacity < 0.5
+  const lightInk = darkCanvas && (onCanvas || dark(item.color))
+  const stroke = item.type ? palette[item.color] || '#485569' : '#596d86'
+  return {
+    ink: item.ink || (lightInk ? '#F0F6FF' : '#263446'),
+    stroke: item.stroke || (darkCanvas ? '#AEC9ED' : stroke),
+  }
+}
+
 // resvg does not resolve context-stroke. Share explicit per-color markers
 // between the interactive editor, exported SVG, and the PNG preview.
-export function edgePaint(edges, prefix, selected = -1) {
+export function edgePaint(edges, prefix, selected = -1, canvasColor) {
   const markers = new Map()
   function marker(color, kind) {
     const id = prefix + '-' + kind + '-' + color.slice(1)
@@ -56,9 +73,10 @@ export function edgePaint(edges, prefix, selected = -1) {
     return 'url(#' + id + ')'
   }
   const lines = edges.map((edge, i) => {
-    const color = i === selected ? '#087cf0' : edge.stroke || '#596d86'
+    const { ink, stroke } = itemPaint(edge, canvasColor)
+    const color = i === selected ? '#087cf0' : stroke
     return {
-      color,
+      color, ink,
       start: edge.arrow === 'both' ? marker(color, 'start') : 'none',
       end: edge.arrow === 'none' ? 'none' : marker(color, edge.arrow === 'open' ? 'open' : 'end'),
     }
@@ -166,7 +184,7 @@ export function layers(doc) {
   return rows
 }
 
-export function layout(doc) {
+export function layout(doc, horizontal = false) {
   const rows = layers(doc)
   const nodes = new Map(doc.nodes.map(n => [n.id, n]))
   const rank = new Map(rows.flatMap((row, i) => row.map(id => [id, i])))
@@ -175,22 +193,24 @@ export function layout(doc) {
     const i = rank.get(edge.from)
     if (rank.get(edge.to) === i + 1) traffic[i]++
   }
-  let bottom = 0
+  const depth = horizontal ? width : height
+  const cell = horizontal ? n => Math.max(96, height(n) * 2) : n => Math.max(170, width(n) * 2)
+  let farEdge = 0
   for (const [i, row] of rows.entries()) {
     const members = row.map(id => nodes.get(id))
     members.forEach(fitLabel)
-    const halfHeight = Math.max(...members.map(height))
-    const gap = 74 + Math.min(12, Math.max(0, (traffic[i - 1] ?? 0) - 3)) * 26
-    const y = i ? bottom + gap + halfHeight : 0
-    const span = members.reduce((sum, n) => sum + Math.max(170, width(n) * 2), (row.length - 1) * 80)
+    const halfDepth = Math.max(...members.map(depth))
+    const gap = (horizontal ? 112 : 74) + Math.min(12, Math.max(0, (traffic[i - 1] ?? 0) - 3)) * 26
+    const position = i ? farEdge + gap + halfDepth : 0
+    const span = members.reduce((sum, n) => sum + cell(n), (row.length - 1) * 80)
     let left = -span / 2
     for (const n of members) {
-      const cell = Math.max(170, width(n) * 2)
-      n.x = left + cell / 2
-      n.y = y
-      left += cell + 80
+      const center = left + cell(n) / 2
+      n.x = horizontal ? position : center
+      n.y = horizontal ? center : position
+      left += cell(n) + 80
     }
-    bottom = y + halfHeight
+    farEdge = position + halfDepth
   }
 }
 
@@ -250,10 +270,9 @@ export function mermaidFlow(code) {
   }
   const graph = { title: t('Mermaid flowchart'), nodes: [...nodes.values()], edges }
   if (!nodes.size || !valid(graph)) throw Error(t('Check the shapes, connectors, and diagram size.'))
-  layout(graph)
+  layout(graph, direction === 'LR' || direction === 'RL')
   for (const n of nodes.values()) {
-    if (direction === 'LR' || direction === 'RL')
-      [n.x, n.y] = [n.y * (direction === 'LR' ? 1.9 : -1.9), n.x * 0.6]
+    if (direction === 'RL') n.x = -n.x
     if (direction === 'BT') n.y = -n.y
   }
   return graph
@@ -297,7 +316,7 @@ export function outline(node) {
   if (node.type === 'note') {
     const w = (node.boxWidth ?? 150) / 2
     const h = (node.boxHeight ?? 66) / 2
-    const fold = Math.min(22, w / 2, h)
+    const fold = noteFold(node)
     return `<path d="M${-w} ${-h}H${w - fold}L${w} ${-h + fold}V${h}H${-w}Z M${w - fold} ${-h}V${-h + fold}H${w}"/>`
   }
   // Scaling the default outline would stretch its corners into ellipses.

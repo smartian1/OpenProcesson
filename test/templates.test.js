@@ -137,8 +137,10 @@ testChinese('TCP sequences preserve message direction, states and spans as edita
   const messages = doc.edges.filter(e => e.arrow === 'end').values()
   const annotations = doc.nodes.filter(n => n.type === 'note' || (n.type === 'rect' && n.y > client.y)).values()
   let previous = 0
+  let lastNote
   for (const step of tcpSequence.steps) {
     if (step.kind === 'message') {
+      lastNote = undefined
       const edge = messages.next().value
       const [from, to] = [nodes.get(edge.from), nodes.get(edge.to)]
       const path = route(from, to, edge)
@@ -158,8 +160,13 @@ testChinese('TCP sequences preserve message direction, states and spans as edita
     const node = annotations.next().value
     assert.equal(node.type, step.kind === 'span' ? 'rect' : 'note')
     assert.equal(labelLines(node).map(line => line.text).join('\n'), step.label)
-    assert.ok(node.y - node.boxHeight / 2 > previous)
-    previous = node.y + node.boxHeight / 2
+    if (lastNote && node.type === 'note' && node.y === lastNote.y) {
+      assert.ok(Math.abs(node.x - lastNote.x) >= (node.boxWidth + lastNote.boxWidth) / 2 + 16)
+    } else {
+      assert.ok(node.y - node.boxHeight / 2 > previous)
+    }
+    previous = Math.max(previous, node.y + node.boxHeight / 2)
+    lastNote = node.type === 'note' ? node : undefined
     if (step.kind === 'note') assert.equal(node.x, columns.get(step.on).x)
     else {
       assert.ok(node.x - node.boxWidth / 2 <= client.x - client.boxWidth / 2)

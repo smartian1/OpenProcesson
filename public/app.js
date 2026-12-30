@@ -1,7 +1,7 @@
 import { changeLanguage, t } from './locale.js'
 import { initLibrary } from './library.js'
 import { port, nearest, route, routeGraph, width, height, graphBounds, labelLines, shapeScale } from './routing.js'
-import { edgePaint, outline, palette, sides, mermaidFlow, valid, shapes, layout, fontSizes, lineWeights } from './graph.js'
+import { edgePaint, itemPaint, outline, sides, mermaidFlow, valid, shapes, layout, fontSizes, lineWeights } from './graph.js'
 
 const $ = (selector) => document.querySelector(selector)
 const board = $('#board')
@@ -175,14 +175,14 @@ function restore(from, to) {
   queueSave()
 }
 
-function attributes(item) {
-  return `font-family="${item.font || 'Microsoft YaHei'}" font-size="${item.size || 15}" fill="${item.ink || '#263446'}" font-weight="${item.bold ? 'bold' : 'normal'}" font-style="${item.italic ? 'italic' : 'normal'}" text-decoration="${item.underline ? 'underline' : 'none'}"`
+function attributes(item, ink) {
+  return `font-family="${item.font || 'Microsoft YaHei'}" font-size="${item.size || 15}" fill="${item.ink || ink}" font-weight="${item.bold ? 'bold' : 'normal'}" font-style="${item.italic ? 'italic' : 'normal'}" text-decoration="${item.underline ? 'underline' : 'none'}"`
 }
 function lineStyle(item, color) {
   return `stroke="${color}" stroke-width="${item.weight || 1.5}" stroke-dasharray="${item.dash ? '7 4' : 'none'}"`
 }
 function edgesSvg(graph, routes, editing) {
-  const { lines, markers } = edgePaint(graph.edges, 'edge', editing ? edge : -1)
+  const { lines, markers } = edgePaint(graph.edges, 'edge', editing ? edge : -1, graph.canvasColor)
   const defs = markers.map(({ id, refX, d, fill, stroke }) =>
     `<marker id="${id}" viewBox="0 0 10 10" refX="${refX}" refY="5" markerWidth="6" markerHeight="6" orient="auto">
      <path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/></marker>`).join('')
@@ -207,7 +207,7 @@ function edgesSvg(graph, routes, editing) {
     if (!label) return ''
     return `<g class="edge-label" data-edge="${i}">
       <rect x="${label.x}" y="${label.y}" width="${label.width}" height="${label.height}" rx="3" fill="${graph.canvasColor || '#ffffff'}"/>
-      <text x="${center.x}" y="${center.y + (e.size || 15) * 0.34}" ${attributes(e)}>${escapeText(e.label)}</text>
+      <text x="${center.x}" y="${center.y + (e.size || 15) * 0.34}" ${attributes(e, lines[i].ink)}>${escapeText(e.label)}</text>
     </g>`
   })
   return `<defs>${defs}</defs>${paths.join('')}${arcs.join('')}${labels.join('')}`
@@ -220,10 +220,11 @@ function ports(n) {
     })
     .join('')
 }
-function nodeSvg(n, editing) {
+function nodeSvg(n, editing, canvasColor) {
+  const paint = itemPaint(n, canvasColor)
   const active = editing && selection.has(n.id)
   const text = labelLines(n)
-    .map(({ text, x, y, anchor, style }) => `<text x="${x}" text-anchor="${anchor}" y="${y}" ${attributes(style)}>${escapeText(text)}</text>`)
+    .map(({ text, x, y, anchor, style }) => `<text x="${x}" text-anchor="${anchor}" y="${y}" ${attributes(style, paint.ink)}>${escapeText(text)}</text>`)
     .join('')
   const w = width(n) + 5,
     h = height(n) + 5
@@ -236,7 +237,7 @@ function nodeSvg(n, editing) {
       : outline(n)
   return `<g data-node="${n.id}" class="${active ? 'selected' : ''}" transform="translate(${n.x} ${n.y})">
  <title>${escapeText([n.label, n.note, n.comment, n.url].filter(Boolean).join('\n'))}</title>
- <g transform="${shapeScale(n)}" fill-opacity="${n.fillOpacity ?? 1}" fill="${n.color}" ${lineStyle(n, n.stroke || palette[n.color] || '#485569')}>${shape}</g>${text}
+ <g transform="${shapeScale(n)}" fill-opacity="${n.fillOpacity ?? 1}" fill="${n.color}" ${lineStyle(n, paint.stroke)}>${shape}</g>${text}
  ${active ? `<rect x="${-w}" y="${-h}" width="${w * 2}" height="${h * 2}" fill="none" stroke="#087cf0" vector-effect="non-scaling-stroke"/>` : ''}
  ${editing && marks ? `<text font-size="11" fill="#087cf0" x="${w}" y="${-h - 4}">${marks}</text>` : ''}
  ${editing && !n.locked ? `<g class="ports">${ports({ ...n, x: 0, y: 0 })}</g>` : ''}
@@ -258,9 +259,9 @@ function drawing(editing, graph = doc) {
       : ''
   return `<defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>
  <g text-anchor="middle" font-family="Microsoft YaHei,sans-serif">
- ${graph.nodes.filter(n => n.behind).map(n => nodeSvg(n, editing)).join('')}
+ ${graph.nodes.filter(n => n.behind).map(n => nodeSvg(n, editing, graph.canvasColor)).join('')}
  <g data-links="">${edgesSvg(graph, routes, editing)}</g>
- ${graph.nodes.filter(n => !n.behind).map((n) => nodeSvg(n, editing)).join('')}
+ ${graph.nodes.filter(n => !n.behind).map((n) => nodeSvg(n, editing, graph.canvasColor)).join('')}
  ${handles}</g>`
 }
 function viewport() {
@@ -305,13 +306,14 @@ function render() {
   $('#copy').disabled = !chosen()
   $('#delete').disabled = !canEdit()
   const item = current()[0] || {}
+  const paint = itemPaint(item, doc.canvasColor)
   for (const [key, fallback] of Object.entries(appearance)) {
     const control = $('#' + key)
     if (!control) continue
     control.disabled =
       !canEdit() || (key === 'color' && edge !== null) || (key === 'route' && edge === null)
     if (control.tagName === 'BUTTON') control.classList.toggle('active', !!item[key])
-    else if (key === 'stroke') control.value = item.stroke || (edge !== null ? '#596d86' : palette[item.color]) || fallback
+    else if (key === 'stroke' || key === 'ink') control.value = paint[key]
     else control.value = item[key] ?? fallback
   }
   updatePanels()
@@ -509,7 +511,7 @@ function edit(item) {
     fontWeight: item.bold ? 'bold' : 'normal',
     fontStyle: item.italic ? 'italic' : 'normal',
     textDecoration: item.underline ? 'underline' : 'none',
-    color: item.ink || appearance.ink,
+    color: itemPaint(item, doc.canvasColor).ink,
     background: item.type && !['text', 'image'].includes(item.type) ? item.color : doc.canvasColor || '#ffffff',
   })
   positionEditor()
@@ -939,7 +941,8 @@ function applyStyle(patch) {
   if (canEdit()) change(() => current().forEach((item) => Object.assign(item, patch)))
 }
 function styleOf(item) {
-  return Object.fromEntries(Object.entries(appearance).map(([key, value]) => [key, item[key] ?? value]))
+  const paint = itemPaint(item, doc.canvasColor)
+  return Object.fromEntries(Object.entries(appearance).map(([key, value]) => [key, item[key] ?? paint[key] ?? value]))
 }
 for (const [key, values] of Object.entries({ size: fontSizes, weight: lineWeights })) {
   for (const v of values) $('#' + key).add(new Option(v + ' px', v))
@@ -1753,7 +1756,7 @@ function updatePanels() {
   $('#lineOptions').hidden = edge === null
   const values = {
     ...appearance, boxWidth: width(item) * 2, boxHeight: height(item) * 2,
-    stroke: edge !== null ? '#596d86' : palette[item.color] || appearance.stroke,
+    ...itemPaint(item, doc.canvasColor),
     ...item, fillOpacity: Math.round((item.fillOpacity ?? 1) * 100),
   }
   for (const control of styleControls) {
