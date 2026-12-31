@@ -706,5 +706,17 @@ export default {
   "Hide grid": "隐藏网格",
   "Network": "网络",
   "中文": "English",
-  "Copy or clear your unsent message before switching languages.": "请先复制或清空未发送的消息，再切换语言。"
+  "Copy or clear your unsent message before switching languages.": "请先复制或清空未发送的消息，再切换语言。",
+  "Reset demo": "重置示例",
+  "Sign in": "登录",
+  "Demo · Saved locally": "示例模式 · 保存在本地",
+  "Demo · Local copy": "示例模式 · 本地副本",
+  "Changes stay in this browser. Sign in to save to your workspace or connect an agent.": "修改仅保存在当前浏览器。登录后可保存到个人空间或连接 MCP Agent。",
+  "Sign in to save reusable shapes across diagrams.": "登录后可保存并跨图纸复用自定义图形。",
+  "Sign in to use the AI assistant and connect MCP agents.": "登录后可使用 AI 绘图助手并连接 MCP Agent。",
+  "Demo reset": "已重置示例",
+  "Interactive demo": "免登录在线示例",
+  "Drag shapes, double-click text, import Mermaid, and export PNG/SVG/JSON right here. Sign in to save to your workspace, use the AI assistant, or connect an MCP agent.": "可直接在画布拖拽图形、双击改字、导入 Mermaid 或导出 PNG/SVG/JSON。登录后支持云端保存、AI 绘图助手和 MCP Agent 协同改图。",
+  "Sign in to save & connect MCP": "登录保存并连接 MCP",
+  "Sign in to use the AI assistant…": "登录后可使用 AI 绘图助手…"
 }

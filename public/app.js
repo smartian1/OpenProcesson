@@ -37,9 +37,11 @@ document
   .forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)))
 
 const escapeText = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+const isDemo = document.querySelector('meta[name="editor-mode"]')?.content === 'demo'
+const demoStorageKey = 'openprocesson:demo:v1'
 let doc = { title: t('Untitled flowchart'), nodes: [], edges: [] }
 let version = 0
-const docId = location.pathname.split('/').pop()
+const docId = isDemo ? '' : location.pathname.split('/').pop()
 const docPath = docId ? '/api/docs/' + docId : '/document'
 let parentFolder = null,
   delay,
@@ -83,7 +85,19 @@ let dirty = false,
   idleTimer,
   deadlineTimer,
   conflict = false
+function saveDemoLocal(committed = drag?.before ?? doc) {
+  const content = JSON.stringify(committed)
+  savedContent = content
+  dirty = false
+  try {
+    localStorage.setItem(demoStorageKey, content)
+    $('#save').textContent = t('Demo · Saved locally')
+  } catch {
+    $('#save').textContent = t('Demo · Local copy')
+  }
+}
 function queueSave() {
+  if (isDemo) return saveDemoLocal()
   dirty = true
   if (conflict) return
   $('#save').textContent = t('Unsaved')
@@ -98,6 +112,7 @@ function cancelSaveTimers() {
   deadlineTimer = undefined
 }
 async function save(idleRequest) {
+  if (isDemo) return saveDemoLocal()
   if (conflict) return hint(t('Another window saved a newer version. Export a JSON backup, then refresh.'))
   while (saving) {
     if (!(await saving)) return
@@ -338,6 +353,7 @@ function rememberZoom() {
 }
 // View changes never create a diagram revision or conflict with a content save.
 async function saveZoom(leaving = false) {
+  if (isDemo) return
   clearTimeout(zoomTimer)
   if (!leaving && savingZoom) await savingZoom
   if (pendingZoom == null) return
@@ -900,6 +916,10 @@ async function loadComponents() {
 }
 function showComponents() {
   const list = $('#savedShapes')
+  if (isDemo) {
+    list.textContent = t('Sign in to save reusable shapes across diagrams.')
+    return
+  }
   list.textContent = components.length ? '' : t('Right-click a shape and choose “Add to my shapes” to reuse it here.')
   components.forEach(({ graph, id }, i) => {
     const row = document.createElement('div')
@@ -923,6 +943,7 @@ function showComponents() {
   })
 }
 async function keepComponent() {
+  if (isDemo) return hint(t('Sign in to save reusable shapes across diagrams.'))
   try {
     await send('components', { graph: subset() })
     await loadComponents()
@@ -974,7 +995,10 @@ $('#text').onclick = () => add('text')
 $('#delete').onclick = remove
 $('#undo').onclick = () => restore(past, future)
 $('#redo').onclick = () => restore(future, past)
-$('#save').onclick = () => save()
+$('#save').onclick = () =>
+  isDemo
+    ? hint(t('Changes stay in this browser. Sign in to save to your workspace or connect an agent.'))
+    : save()
 $('#title').onchange = (e) => {
   e.target.value = e.target.value.trim() || t('Untitled flowchart')
   change(() => (doc.title = e.target.value))
@@ -1591,7 +1615,7 @@ async function flush() {
   return !dirty && !saving
 }
 $('#language').onclick = async () => {
-  if ($('#generate').disabled) return hint(t('Finish the current drawing request first.'))
+  if (!isDemo && $('#generate').disabled) return hint(t('Finish the current drawing request first.'))
   await Promise.all([save(), saveZoom()])
   if (dirty || saving || editing) return
   if (input.value) {
@@ -1604,11 +1628,23 @@ $('#language').onclick = async () => {
   changeLanguage()
 }
 $('#home').onclick = async () => {
+  if (isDemo) {
+    location.href = '/login'
+    return
+  }
   await Promise.all([save(), saveZoom()])
   if (!dirty && !saving) location.href = '/diagrams' + (parentFolder ? '?folder=' + parentFolder : '')
 }
 async function replace(next) {
   if (!valid(next)) return hint(t('Invalid file. Select an OpenProcesson JSON file.'))
+  if (isDemo) {
+    const before = structuredClone(doc)
+    doc = structuredClone(next)
+    choose([])
+    commit(before)
+    fit()
+    return
+  }
   if (!(await flush())) return
   try {
     const res = await fetch('/api/files', {
@@ -1726,24 +1762,26 @@ function updatePanels() {
   const scope = edge !== null ? t('1 connector selected') : selection.size ? t(selection.size === 1 ? '{0} shape selected' : '{0} shapes selected', selection.size) : t('Current canvas')
   $('#scope').textContent = scope
   $('#scope').classList.toggle('scoped', !!item)
-  $('#help').textContent = item ? t('Describe how to change the selection.') : t('Describe a change, or select shapes to edit just those.')
-  const suggestionKey = item ? scope : doc.nodes.length ? 'existing' : 'empty'
-  if (lastScope !== suggestionKey && !$('#welcome').hidden) {
-    lastScope = suggestionKey
-    const examples = item ? edge === null
-      ? [t('Fill the selected shapes with light blue'), t('Shorten the text without changing its meaning'), t('Use one font size and make the text bold')]
-      : [t('Make the connector dashed'), t('Add arrows to both ends')]
-      : doc.nodes.length ? [t('Use consistent colors and fonts'), t('Check the flow and add error paths')]
-        : [t('Draw a leave approval process'), t('Draw a flowchart from order to delivery')]
-    $('#suggestions').replaceChildren(...examples.map(example => {
-      const button = document.createElement('button')
-      button.textContent = example
-      button.onclick = () => {
-        input.value = example
-        input.focus()
-      }
-      return button
-    }))
+  if (!isDemo) {
+    $('#help').textContent = item ? t('Describe how to change the selection.') : t('Describe a change, or select shapes to edit just those.')
+    const suggestionKey = item ? scope : doc.nodes.length ? 'existing' : 'empty'
+    if (lastScope !== suggestionKey && !$('#welcome').hidden) {
+      lastScope = suggestionKey
+      const examples = item ? edge === null
+        ? [t('Fill the selected shapes with light blue'), t('Shorten the text without changing its meaning'), t('Use one font size and make the text bold')]
+        : [t('Make the connector dashed'), t('Add arrows to both ends')]
+        : doc.nodes.length ? [t('Use consistent colors and fonts'), t('Check the flow and add error paths')]
+          : [t('Draw a leave approval process'), t('Draw a flowchart from order to delivery')]
+      $('#suggestions').replaceChildren(...examples.map(example => {
+        const button = document.createElement('button')
+        button.textContent = example
+        button.onclick = () => {
+          input.value = example
+          input.focus()
+        }
+        return button
+      }))
+    }
   }
   if ($('#styles').hidden) return
   $('#styleScope').textContent = item && !canEdit() ? scope + t(' · Locked') : scope
@@ -1877,6 +1915,7 @@ input.onkeydown = e => {
 }
 $('#chat form').onsubmit = async e => {
   e.preventDefault()
+  if (isDemo) return hint(t('Sign in to use the AI assistant and connect MCP agents.'))
   const prompt = input.value.trim()
   const btn = $('#generate')
   if (!prompt || btn.disabled) return
@@ -1932,26 +1971,85 @@ $('#chat form').onsubmit = async e => {
   }
 }
 
+function setupDemoMode() {
+  $('#home').title = $('#home').ariaLabel = t('Sign in')
+  $('#resetDemo').hidden = false
+  $('#githubLink').hidden = false
+  $('#signInLink').hidden = false
+  $('#resetDemo').onclick = async () => {
+    try {
+      const res = await fetch('/api/demo')
+      if (!res.ok) throw Error()
+      const data = await res.json()
+      if (!valid(data.doc)) throw Error()
+      try {
+        localStorage.removeItem(demoStorageKey)
+      } catch {}
+      replace(data.doc)
+      hint(t('Demo reset'))
+    } catch {
+      hint(t('Could not load. Refresh.'))
+    }
+  }
+  $('#welcome h2').textContent = t('Interactive demo')
+  $('#help').textContent = t('Drag shapes, double-click text, import Mermaid, and export PNG/SVG/JSON right here. Sign in to save to your workspace, use the AI assistant, or connect an MCP agent.')
+  const cta = document.createElement('a')
+  cta.className = 'demo-cta'
+  cta.href = '/login'
+  cta.textContent = t('Sign in to save & connect MCP')
+  $('#suggestions').replaceChildren(cta)
+  input.disabled = true
+  input.placeholder = t('Sign in to use the AI assistant…')
+  $('#generate').disabled = true
+}
+
 try {
   document.body.inert = true
-  const res = await fetch(docPath + (docId ? '?open=1' : ''))
-  if (!res.ok) throw Error()
-  const data = await res.json()
-  version = data.version
-  parentFolder = data.parent
-  delay = data.delay || 2000
-  if (data.doc) {
-    if (!valid(data.doc)) throw Error()
-    doc = data.doc
+  if (isDemo) {
+    setupDemoMode()
+    let initial = null
+    try {
+      const stored = localStorage.getItem(demoStorageKey)
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (valid(parsed)) initial = parsed
+      }
+    } catch {}
+    if (!initial) {
+      const res = await fetch('/api/demo')
+      if (!res.ok) throw Error()
+      const data = await res.json()
+      if (!valid(data.doc)) throw Error()
+      initial = data.doc
+    }
+    doc = initial
     savedContent = JSON.stringify(doc)
+    $('#save').textContent = t('Demo · Saved locally')
+    document.body.inert = false
+    centerDrawing()
+    locate()
+    observeBoardSize()
+    showComponents()
+  } else {
+    const res = await fetch(docPath + (docId ? '?open=1' : ''))
+    if (!res.ok) throw Error()
+    const data = await res.json()
+    version = data.version
+    parentFolder = data.parent
+    delay = data.delay || 2000
+    if (data.doc) {
+      if (!valid(data.doc)) throw Error()
+      doc = data.doc
+      savedContent = JSON.stringify(doc)
+    }
+    $('#save').textContent = data.doc ? t('☑ All changes saved') : t('Example · Click to save')
+    if (!data.doc) queueSave()
+    document.body.inert = false
+    centerDrawing(data.zoom)
+    locate()
+    observeBoardSize()
+    loadComponents().catch((err) => hint(err.message))
   }
-  $('#save').textContent = data.doc ? t('☑ All changes saved') : t('Example · Click to save')
-  if (!data.doc) queueSave()
-  document.body.inert = false
-  centerDrawing(data.zoom)
-  locate()
-  observeBoardSize()
-  loadComponents().catch((err) => hint(err.message))
 } catch {
   $('#save').textContent = t('Could not load. Refresh.')
   document.body.inert = false

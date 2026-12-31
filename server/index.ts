@@ -115,6 +115,16 @@ if (existsSync('dist/assets'))
       staticFile('dist/assets/' + file, file.endsWith('.css') ? 'text/css' : 'text/javascript'),
     )
 const editor = readFileSync('public/index.html', 'utf8')
+const demoDoc = JSON.parse(readFileSync('docs/checkout.json', 'utf8'))
+app.get('/demo', async (_req, res) =>
+  res.type('text/html;charset=utf-8').send(
+    localizedPage(editor).replace(
+      '</head>',
+      '<meta name="workspace" content="demo"><meta name="editor-mode" content="demo"></head>',
+    ),
+  ),
+)
+app.get('/api/demo', async () => ({ doc: demoDoc, demo: true }))
 app.get('/editor/:id', async (req: any, res) => {
   const owner = account(req)
   check(one('SELECT 1 FROM entries WHERE id=? AND owner=? AND deleted IS NULL AND doc IS NOT NULL',

@@ -140,11 +140,22 @@ export function loginPage({ admin, setup, requireCode, clientId, nonce }: LoginP
   const title = setup ? t('Set admin password') : admin ? t('Admin sign-in') : t('Sign in to your workspace')
   return '<!doctype html>' + renderToStaticMarkup(
     <Page title={title} admin={admin} script={admin ? '/auth/sign-in.js' : '/auth/google.js'}>
-      {admin ? <AdminForm setup={setup} requireCode={requireCode} /> : clientId ? <>
-        <p>{t('Your first Google sign-in creates a personal workspace.')}</p>
-        <div id="google" data-client={clientId} data-nonce={nonce}>{t('Loading Google sign-in…')}</div>
-        <div id="error" role="alert" />
-      </> : <p role="alert">{t('Google sign-in needs to be configured. Contact your administrator.')}</p>}
+      {admin ? <AdminForm setup={setup} requireCode={requireCode} /> : <>
+        {clientId ? <>
+          <p>{t('Your first Google sign-in creates a personal workspace.')}</p>
+          <div id="google" data-client={clientId} data-nonce={nonce}>{t('Loading Google sign-in…')}</div>
+          <div id="error" role="alert" />
+        </> : <p role="alert">{t('Google sign-in needs to be configured. Contact your administrator.')}</p>}
+        <div className="quick-links">
+          <a className="demo-link" href="/demo">
+            {t('Try interactive demo without signing in')}
+            <ArrowRight aria-hidden size={16} />
+          </a>
+          <a className="repo-link" href="https://github.com/smartian1/OpenProcesson" target="_blank" rel="noopener noreferrer">
+            {t('View on GitHub')}
+          </a>
+        </div>
+      </>}
     </Page>
   )
 }

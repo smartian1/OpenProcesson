@@ -270,5 +270,9 @@ export default {
   "Daily AI quota reached ({0} per day). Try again tomorrow.": "今日 AI 生成次数已用完（每日 {0}），请明天再试",
   "{0} format requires a blank canvas.": "仅空白画布可以使用{0}紧凑格式",
   "{0} format cannot be mixed with other canvas operations.": "{0}紧凑格式不能与其他画布操作混用",
-  "Add at most {0} nodes in this edit.": "本次最多新增 {0} 个节点。"
+  "Add at most {0} nodes in this edit.": "本次最多新增 {0} 个节点。",
+  "Try interactive demo without signing in": "免登录试画在线示例",
+  "View on GitHub": "查看 GitHub 仓库",
+  "Reset demo": "重置示例",
+  "Sign in": "登录"
 }
