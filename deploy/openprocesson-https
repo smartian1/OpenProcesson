@@ -15,6 +15,7 @@ map $uri $openprocesson_web_route {
     /social-preview.png 1;
     /robots.txt 1;
     /sitemap.xml 1;
+    "~^/google[0-9a-f]{16}\.html$" 1;
     /login 1;
     /demo 1;
     /api/demo 1;
@@ -64,6 +65,13 @@ server {
 
     if ($ssl_server_name != openprocesson.example.com) { return 421; }
     if ($openprocesson_web_route = 0) { return 404; }
+
+    # Keep Search Console files for this host outside application releases.
+    location ~ "^/google[0-9a-f]{16}\.html$" {
+        root /var/www/openprocesson-verification/$server_name;
+        try_files $uri =404;
+        limit_except GET { deny all; }
+    }
 
     # Non-browser clients send a bearer token and may omit Origin. Forward any
     # supplied Origin for application validation. Never forward web sessions.
