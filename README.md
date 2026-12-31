@@ -2,30 +2,31 @@
 
 **OpenProcesson is a self-hostable diagram editor for people and AI agents.** Import a Mermaid flowchart, drag its shapes into place, then ask an agent over MCP to add a missing branch to the same diagram.
 
-[**Try OpenProcesson**](https://openprocesson.tgtrader.cc/diagrams) · [Editable example](docs/checkout.json) · [Mermaid import](#import-a-mermaid-flowchart) · [Connect an agent](#connect-an-agent) · [Self-host](#run-locally)
+[**Try Live Demo (No Sign-in)**](https://openprocesson.tgtrader.cc/demo) · [Workspace (Google Sign-in)](https://openprocesson.tgtrader.cc/diagrams) · [中文快速开始](#中文快速开始) · [Editable example](docs/checkout.json) · [Mermaid import](#import-a-mermaid-flowchart) · [Connect an agent](#connect-an-agent) · [Self-host](#run-locally)
 
-![Order checkout in OpenProcesson. The payment decision branches into shipping and cancellation. Notify warehouse is selected for a targeted edit.](docs/screenshots/editor.png)
+![OpenProcesson 22-second demo: import the Order checkout Mermaid flowchart, drag shapes on the canvas, let an AI agent insert Send receipt over MCP, and refresh the same edit URL to see the updated diagram.](docs/demo.gif)
 
 ## Edit the diagram above
 
 What happens to reserved stock if a customer walks away at checkout? Follow the red branch to see where the stock goes back on sale. Then change the handoff on the green branch.
 
-1. Open [checkout.json](docs/checkout.json) and click **Download raw file** on GitHub. Sign in to the [workspace](https://openprocesson.tgtrader.cc/diagrams) with Google and choose **Import**.
-2. Double-click **Notify warehouse**, type `Send pick list`, and press `Enter`. To try the optional assistant, select that shape and ask it to give the step a blue border.
+1. Open the [**interactive demo**](https://openprocesson.tgtrader.cc/demo) (no sign-in required — edits stay in your browser). Or download [checkout.json](docs/checkout.json), sign in to the [workspace](https://openprocesson.tgtrader.cc/diagrams) with Google, and choose **Import**.
+2. Double-click **Notify warehouse**, type `Send pick list`, and press `Enter`. Once signed in, you can also select that shape and ask the optional assistant to give the step a blue border.
 3. Choose **Export**. Use **PNG** for a review, **SVG** for slides, or **Editable JSON** to give someone a copy they can open and change.
 
 Manual edits, Mermaid import, templates, and exports work in your browser without a model key. The interface defaults to English. Choose **中文** to switch to Simplified Chinese.
 
+![Order checkout in OpenProcesson. The payment decision branches into shipping and cancellation. Notify warehouse is selected for a targeted edit.](docs/screenshots/editor.png)
+
 ## Import a Mermaid flowchart
 
-In the editor, choose **Insert → Mermaid diagram**, paste this flow, and select **OK**. OpenProcesson creates a new file with five editable shapes and four connectors. Try dragging **Release stock** below the decision or double-clicking **No** to rename the branch.
+In the editor (or the [live demo](https://openprocesson.tgtrader.cc/demo)), choose **Insert → Mermaid diagram**, paste this flow, and select **OK**. OpenProcesson creates nine editable shapes and eight connectors matching [checkout.json](docs/checkout.json). Try dragging **Release stock** or double-clicking **No** to rename the branch, then name the diagram `Order checkout` to continue straight into the [MCP example](#connect-an-agent) below.
 
 ```text
-flowchart LR
-  A(Order placed) --> B[Reserve stock]
-  B --> C{Paid in time?}
-  C -->|Yes| D[Notify warehouse]
-  C -->|No| E[Release stock]
+flowchart TD
+order(Order placed) --> hold[Reserve stock] --> paid{Paid in 15 min?}
+paid -->|Yes| confirm[Confirm order] --> warehouse[Notify warehouse] --> shipped(Shipped)
+paid -->|No| cancel[Cancel order] --> release[Release stock] --> closed(Closed)
 ```
 
 You can also import a `.mmd`, `.mermaid`, or `.txt` file from the workspace. The importer supports basic `graph` and `flowchart` syntax in the `TD`, `TB`, `BT`, `LR`, and `RL` directions, with parentheses, brackets, or braces for nodes and directed arrows with optional labels.
@@ -172,6 +173,25 @@ Under **Models** in the admin console, enter the full URL of a Chat Completions 
 - The initial migration backs up and imports the legacy `document.json`. It archives old accounts and related records, preserves file ownership, and invalidates old passwords and personal keys. New Google accounts start with an empty workspace. Unassigned diagrams stay hidden from personal accounts.
 
 </details>
+
+## 中文快速开始
+
+**OpenProcesson 是一个可自托管的流程图编辑器，同时面向人与 AI Agent。** 把 Mermaid 流程图导入为可拖拽编辑的节点，再通过 MCP 让 AI 在**同一个编辑链接**上原地增量修改，支持导出 PNG / SVG / 可编辑 JSON。
+
+- **免登录在线试画**：打开 [在线示例](https://openprocesson.tgtrader.cc/demo) 即可直接拖拽节点、双击改字、体验 `插入 → Mermaid 流程图` 与导出（修改保存在本地浏览器，无需登录）。
+- **个人云端空间与 MCP 协同**：访问 [工作台](https://openprocesson.tgtrader.cc/diagrams)（需 Google 登录），导入 [Order checkout 示例](docs/checkout.json) 或上述 Mermaid 流程图并命名为 `Order checkout`，点击 **连接 Agent** 获取 OAuth MCP 配置，即可向 AI 发送指令：
+  > 在 `Order checkout` 的 `Confirm order` 和 `Notify warehouse` 之间插入 `Send receipt`，保留超时释放库存的分支，返回更新后的预览和编辑链接。
+- **本地自托管**（需要 Node.js 22.17+ 与 Google Web Client ID；手动绘图、模板与 Mermaid 导入无需配置模型密钥）：
+
+```bash
+git clone https://github.com/smartian1/OpenProcesson.git
+cd OpenProcesson
+npm ci
+export GOOGLE_CLIENT_ID="your-client-id.apps.googleusercontent.com"
+npm start
+```
+
+点击页面右上角 **中文** 按钮可随时切换简体中文界面。
 
 ## License
 

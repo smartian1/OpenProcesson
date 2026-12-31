@@ -10,6 +10,8 @@ map $uri $openprocesson_web_route {
     default 0;
     / 1;
     /login 1;
+    /demo 1;
+    /api/demo 1;
     /api/captcha 1;
     /api/google 1;
     /api/logout 1;

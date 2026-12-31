@@ -971,3 +971,42 @@ h2 {
     gap: 6px;
   }
 }
+.header-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 5px 10px;
+  min-height: 29px;
+  border-radius: 4px;
+  color: #314563;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.header-link:hover {
+  background: #e6ebf1;
+  color: #086ecf;
+}
+.header-link.primary {
+  background: #edf5ff;
+  color: #086ecf;
+  font-weight: 600;
+}
+.header-link.primary:hover {
+  background: #dcebff;
+}
+.demo-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background: var(--blue);
+  color: white;
+  font-weight: 600;
+  text-decoration: none;
+}
+.demo-cta:hover {
+  filter: brightness(0.95);
+}

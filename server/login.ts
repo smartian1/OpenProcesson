@@ -118,8 +118,10 @@ export function installLogin(app: FastifyInstance) {
       if (adminPage) return res.redirect('/admin/login')
       check(false, t('Sign in to the admin console.'), 401)
     }
-    if (['/login', '/api/captcha', '/api/google', '/api/logout'].includes(route) ||
-        route === '/locale.js' || route === '/zh.js' || route.startsWith('/auth/') || route.startsWith('/assets/')) return
+    const publicEditorAssets = ['/app.js', '/graph.js', '/style.css', '/routing.js', '/shapes.js', '/library.js']
+    if (['/login', '/demo', '/api/demo', '/api/captcha', '/api/google', '/api/logout'].includes(route) ||
+        route === '/locale.js' || route === '/zh.js' || publicEditorAssets.includes(route) ||
+        route.startsWith('/auth/') || route.startsWith('/assets/')) return
     if (signedIn(req)) return
     if (route === '/' || route === '/templates' || route.startsWith('/diagrams') ||
         route.startsWith('/editor/') || (route === '/oauth/authorize' && req.method === 'GET')) {

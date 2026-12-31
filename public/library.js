@@ -5,7 +5,7 @@ import { shapes, outline } from './graph.js'
 import { width, height } from './routing.js'
 
 const $ = selector => document.querySelector(selector)
-const workspace = $('meta[name=workspace]').content
+const workspace = $('meta[name=workspace]')?.content || ''
 const groupKey = 'shapeGroups:' + workspace
 const themeKey = 'shapeTheme:' + workspace
 const initial = {
