@@ -46,7 +46,7 @@ export function adminSignedIn(req: FastifyRequest) {
   return !!sessionFor(req, 'admin')
 }
 
-function signedIn(req: FastifyRequest) {
+export function signedIn(req: FastifyRequest) {
   const session = sessionFor(req, 'personal')
   if (session?.role === 'personal' && !adminSignedIn(req)) return session.userId
 }
@@ -118,16 +118,25 @@ export function installLogin(app: FastifyInstance) {
       if (adminPage) return res.redirect('/admin/login')
       check(false, t('Sign in to the admin console.'), 401)
     }
+    if (route === '/' && adminSignedIn(req)) return res.redirect('/admin')
+    // Return to the clean URL so the editor's language switch can take over.
+    if (req.method === 'GET' && (route === '/demo' || route === '/diagrams')) {
+      const { lang } = req.query as { lang?: string }
+      if ((lang === 'zh-CN' || lang === 'en') && req.url === route + '?lang=' + lang) {
+        res.header('Set-Cookie', 'op_language=' + lang + '; Path=/; Max-Age=31536000; SameSite=Lax')
+        return res.redirect(route)
+      }
+    }
+    if (['/', '/zh', '/robots.txt', '/sitemap.xml', '/home.css', '/editor-preview.png', '/social-preview.png'].includes(route)) return
     const publicEditorAssets = ['/app.js', '/graph.js', '/style.css', '/routing.js', '/shapes.js', '/library.js']
     if (['/login', '/demo', '/api/demo', '/api/captcha', '/api/google', '/api/logout'].includes(route) ||
         route === '/locale.js' || route === '/zh.js' || publicEditorAssets.includes(route) ||
         route.startsWith('/auth/') || route.startsWith('/assets/')) return
     if (signedIn(req)) return
-    if (route === '/' || route === '/templates' || route.startsWith('/diagrams') ||
+    if (route === '/templates' || route.startsWith('/diagrams') ||
         route.startsWith('/editor/') || (route === '/oauth/authorize' && req.method === 'GET')) {
       if (adminSignedIn(req) && route !== '/oauth/authorize') return res.redirect('/admin')
-      const next = req.url === '/' ? '' : '?next=' + encodeURIComponent(req.url)
-      return res.redirect('/login' + next)
+      return res.redirect('/login?next=' + encodeURIComponent(req.url))
     }
     check(false, t('Sign in to your workspace first.'), 401)
   })

@@ -338,7 +338,7 @@ function render() {
   $('#jump').classList.toggle('active', jump)
   $('#grid').classList.toggle('active', grid)
   if (document.activeElement !== $('#title')) $('#title').value = doc.title
-  document.title = doc.title + ' · OpenProcesson'
+  if (!isDemo) document.title = doc.title + ' · OpenProcesson'
 }
 function bounds(graph = doc) {
   return graphBounds(graph, 60)

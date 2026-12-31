@@ -1,5 +1,5 @@
 import { installLanguage, language, t } from './locale.js'
-import Fastify from 'fastify'
+import Fastify, { type FastifyRequest } from 'fastify'
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { hash, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
@@ -26,7 +26,8 @@ import {
 import { active, choices, configure, defaultDaily, draft, editCanvas, generate, profiles } from './models.js'
 import { valid } from '../public/graph.js'
 import { verifyImage } from './captcha.js'
-import { account, adminSignedIn, installLogin, isClientEndpoint, isMcp, isWeb, signOut, startSession } from './login.js'
+import { account, adminSignedIn, installLogin, isClientEndpoint, isMcp, isWeb, signedIn, signOut, startSession } from './login.js'
+import { demoMetadata, homePage } from './home.js'
 import { installMcp } from './mcp.js'
 import { authenticate, installOAuth } from './oauth.js'
 import { accountSummary } from './users.js'
@@ -36,6 +37,9 @@ import { customPrompt, currentGuide } from './drawing.js'
 const port = Number(process.env.PORT || 4173)
 const webOrigin = process.env.OPENPROCESSON_WEB_ORIGIN || process.env.OPENPROCESS_WEB_ORIGIN ||
   process.env.PROCESSOFF_WEB_ORIGIN || ''
+function requestOrigin(req: FastifyRequest) {
+  return isWeb(req) ? webOrigin : 'http://' + req.headers.host
+}
 function drawingPreferences() {
   const settings = get('preferences', {})
   return { delay: 2000, daily: defaultDaily, ...settings, prompt: customPrompt(settings.prompt) }
@@ -67,7 +71,7 @@ app.addHook('onRequest', async (req, res) => {
     .header('Cache-Control', 'no-store')
     .header('X-Content-Type-Options', 'nosniff')
     .header('X-Frame-Options', 'DENY')
-  const origin = isWeb(req) ? webOrigin : 'http://' + host
+  const origin = requestOrigin(req)
   const validHost = isWeb(req)
     ? 'https://' + host === webOrigin
     : ['localhost:' + port, '127.0.0.1:' + port].includes(host || '')
@@ -106,7 +110,32 @@ for (const path of ['/admin', '/admin/overview', '/admin/users', '/admin/models'
 function personalPage(html: string, owner: string) {
   return localizedPage(html).replace('</head>', '<meta name="workspace" content="' + encodeURIComponent(owner) + '"></head>')
 }
-for (const path of ['/', '/diagrams', '/diagrams/:tab', '/templates'])
+app.get('/', async (req, res) => {
+  const owner = signedIn(req)
+  res.type('text/html;charset=utf-8')
+  if (owner) return res.header('X-Robots-Tag', 'noindex').send(personalPage(workspace, owner))
+  return res.header('Content-Language', 'en').send(homePage(requestOrigin(req), 'en'))
+})
+app.get('/zh', async (req, res) =>
+  res.type('text/html;charset=utf-8').header('Content-Language', 'zh-CN').send(homePage(requestOrigin(req), 'zh-CN')),
+)
+app.get('/home.css', staticFile('public/home.css', 'text/css'))
+app.get('/editor-preview.png', staticFile('docs/screenshots/editor.png', 'image/png'))
+app.get('/social-preview.png', staticFile('docs/social-preview.png', 'image/png'))
+app.get('/robots.txt', async (req, res) =>
+  res.type('text/plain;charset=utf-8').send(['User-agent: *', 'Allow: /', 'Sitemap: ' + requestOrigin(req) + '/sitemap.xml', ''].join('\n')),
+)
+app.get('/sitemap.xml', async (req, res) => {
+  const origin = requestOrigin(req)
+  const urls = ['/', '/zh', '/demo'].map(path => '<url><loc>' + origin + path + '</loc></url>')
+  return res.type('application/xml;charset=utf-8').send([
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls,
+    '</urlset>',
+  ].join('\n'))
+})
+for (const path of ['/diagrams', '/diagrams/:tab', '/templates'])
   app.get(path, async (req, res) => res.type('text/html;charset=utf-8').send(personalPage(workspace, account(req))))
 if (existsSync('dist/assets'))
   for (const file of readdirSync('dist/assets'))
@@ -116,9 +145,9 @@ if (existsSync('dist/assets'))
     )
 const editor = readFileSync('public/index.html', 'utf8')
 const demoDoc = JSON.parse(readFileSync('docs/checkout.json', 'utf8'))
-app.get('/demo', async (_req, res) =>
+app.get('/demo', async (req, res) =>
   res.type('text/html;charset=utf-8').send(
-    localizedPage(editor).replace(
+    localizedPage(editor).replace(/<title>[^<]*<\/title>/, demoMetadata(requestOrigin(req), language())).replace(
       '</head>',
       '<meta name="workspace" content="demo"><meta name="editor-mode" content="demo"></head>',
     ),

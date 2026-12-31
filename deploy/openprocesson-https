@@ -9,6 +9,12 @@ map "$request_method:$http_origin" $openprocesson_origin {
 map $uri $openprocesson_web_route {
     default 0;
     / 1;
+    /zh 1;
+    /home.css 1;
+    /editor-preview.png 1;
+    /social-preview.png 1;
+    /robots.txt 1;
+    /sitemap.xml 1;
     /login 1;
     /demo 1;
     /api/demo 1;

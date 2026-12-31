@@ -112,6 +112,7 @@ function Page({ title, admin, script, scriptNonce, children }: {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex" />
         <title>{title + ' · OpenProcesson'}</title>
         <link rel="icon" href="data:," />
         <link rel="stylesheet" href="/auth/sign-in.css" />

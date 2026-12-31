@@ -2,7 +2,7 @@
 
 **OpenProcesson is a self-hostable diagram editor for people and AI agents.** Import a Mermaid flowchart, drag its shapes into place, then ask an agent over MCP to add a missing branch to the same diagram.
 
-[**Try Live Demo (No Sign-in)**](https://openprocesson.tgtrader.cc/demo) · [Workspace (Google Sign-in)](https://openprocesson.tgtrader.cc/diagrams) · [中文快速开始](#中文快速开始) · [Editable example](docs/checkout.json) · [Mermaid import](#import-a-mermaid-flowchart) · [Connect an agent](#connect-an-agent) · [Self-host](#run-locally)
+[**Try Live Demo (No Sign-in)**](https://openprocesson.tgtrader.cc/demo) · [Website](https://openprocesson.tgtrader.cc/) · [Workspace (Google Sign-in)](https://openprocesson.tgtrader.cc/diagrams) · [中文快速开始](#中文快速开始) · [Editable example](docs/checkout.json) · [Mermaid import](#import-a-mermaid-flowchart) · [Connect an agent](#connect-an-agent) · [Self-host](#run-locally)
 
 ![OpenProcesson 22-second demo: import the Order checkout Mermaid flowchart, drag shapes on the canvas, let an AI agent insert Send receipt over MCP, and refresh the same edit URL to see the updated diagram.](docs/demo.gif)
 
@@ -134,7 +134,7 @@ export GOOGLE_CLIENT_ID="your-client-id.apps.googleusercontent.com"
 npm start
 ```
 
-Open the [local workspace](http://localhost:4173). Your first Google sign-in creates an account. Open the [local admin console](http://localhost:4173/admin) to set an admin password and manage models, usage, and backups. Switching roles signs the previous role out of that browser.
+Open the [local workspace](http://localhost:4173/diagrams). Your first Google sign-in creates an account. Open the [local admin console](http://localhost:4173/admin) to set an admin password and manage models, usage, and backups. Switching roles signs the previous role out of that browser.
 
 OpenProcesson uses React, Ant Design, and SVG in the browser and Fastify, TypeScript, and Node's built-in SQLite on the server. Run `npm run check` for type checking and `npm test` for tests.
 
@@ -155,6 +155,7 @@ Under **Models** in the admin console, enter the full URL of a Chat Completions 
 - The server listens on `127.0.0.1:4173` by default. If you change `PORT`, update the Google client's authorized origin too.
 - For HTTPS, register the public origin with Google and set `OPENPROCESSON_WEB_ORIGIN` to the same origin, such as `https://openprocesson.example.com`. **Set this before upgrading** if your installation relied on the previous default hostname. The server accepts proxied HTTPS requests only for the configured origin.
 - Adapt the domain (including the escaped origin pattern), certificate paths, and upstream port in the [Nginx example](deploy/openprocesson-https). Keep the language scripts, OAuth discovery, authorization, token, and MCP routes available. Install a Chinese font such as Noto Sans CJK SC on the server for PNG previews.
+- Include `docs/checkout.json`, `docs/screenshots/editor.png` and `docs/social-preview.png` when packaging the server, public assets and built UI. The demo and public pages use these files at runtime.
 - To set the first admin password over HTTPS, run `node --import tsx server/admin-code.ts` on the server with the same data directory as the service. The single-use code expires in 15 minutes.
 - Personal workspaces use the Google Identity Services popup. The server verifies the signature, issuer, audience, expiration, and one-time nonce. Google's `sub` identifies each account. Files, reusable shapes, and history belong to that account.
 - Administrators can search by name or full email address, review usage, and disable or enable accounts. Disabling an account immediately revokes sessions and agent connections while retaining files.
@@ -176,9 +177,11 @@ Under **Models** in the admin console, enter the full URL of a Chat Completions 
 
 ## 中文快速开始
 
+[OpenProcesson 中文主页](https://openprocesson.tgtrader.cc/zh)
+
 **OpenProcesson 是一个可自托管的流程图编辑器，同时面向人与 AI Agent。** 把 Mermaid 流程图导入为可拖拽编辑的节点，再通过 MCP 让 AI 在**同一个编辑链接**上原地增量修改，支持导出 PNG / SVG / 可编辑 JSON。
 
-- **免登录在线试画**：打开 [在线示例](https://openprocesson.tgtrader.cc/demo) 即可直接拖拽节点、双击改字、体验 `插入 → Mermaid 流程图` 与导出（修改保存在本地浏览器，无需登录）。
+- **免登录在线试画**：打开 [在线示例](https://openprocesson.tgtrader.cc/demo?lang=zh-CN) 即可直接拖拽节点、双击改字、体验 `插入 → Mermaid 绘图` 与导出（修改保存在本地浏览器，无需登录）。
 - **个人云端空间与 MCP 协同**：访问 [工作台](https://openprocesson.tgtrader.cc/diagrams)（需 Google 登录），导入 [Order checkout 示例](docs/checkout.json) 或上述 Mermaid 流程图并命名为 `Order checkout`，点击 **连接 Agent** 获取 OAuth MCP 配置，即可向 AI 发送指令：
   > 在 `Order checkout` 的 `Confirm order` 和 `Notify warehouse` 之间插入 `Send receipt`，保留超时释放库存的分支，返回更新后的预览和编辑链接。
 - **本地自托管**（需要 Node.js 22.17+ 与 Google Web Client ID；手动绘图、模板与 Mermaid 导入无需配置模型密钥）：
